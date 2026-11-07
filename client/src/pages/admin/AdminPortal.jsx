@@ -31,46 +31,46 @@ function getZoneInfo(zoneLetter) {
 
 const ZONE_THEMES = {
   A: {
-    accentBar: 'bg-gradient-to-r from-blue-500 to-sky-400',
+    accentBar: 'bg-[#155ea3]',
     cardBorder: 'hover:border-blue-300',
     badge: 'bg-blue-50 text-blue-700 border-blue-200',
-    iconColor: 'text-blue-600',
-    bgLight: 'bg-blue-50/40'
+    iconColor: 'text-[#155ea3]',
+    bgLight: 'bg-blue-50/60'
   },
   B: {
-    accentBar: 'bg-gradient-to-r from-indigo-500 to-purple-500',
+    accentBar: 'bg-indigo-700',
     cardBorder: 'hover:border-indigo-300',
     badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    iconColor: 'text-indigo-600',
-    bgLight: 'bg-indigo-50/40'
+    iconColor: 'text-indigo-700',
+    bgLight: 'bg-indigo-50/60'
   },
   C: {
-    accentBar: 'bg-gradient-to-r from-amber-500 to-orange-400',
+    accentBar: 'bg-amber-600',
     cardBorder: 'hover:border-amber-300',
-    badge: 'bg-amber-50 text-amber-700 border-amber-200',
-    iconColor: 'text-amber-600',
-    bgLight: 'bg-amber-50/40'
+    badge: 'bg-amber-50 text-amber-800 border-amber-200',
+    iconColor: 'text-amber-700',
+    bgLight: 'bg-amber-50/60'
   },
   D: {
-    accentBar: 'bg-gradient-to-r from-teal-500 to-emerald-400',
+    accentBar: 'bg-teal-700',
     cardBorder: 'hover:border-teal-300',
-    badge: 'bg-teal-50 text-teal-700 border-teal-200',
-    iconColor: 'text-teal-600',
-    bgLight: 'bg-teal-50/40'
+    badge: 'bg-teal-50 text-teal-800 border-teal-200',
+    iconColor: 'text-teal-700',
+    bgLight: 'bg-teal-50/60'
   },
   E: {
-    accentBar: 'bg-gradient-to-r from-rose-500 to-pink-500',
+    accentBar: 'bg-rose-700',
     cardBorder: 'hover:border-rose-300',
-    badge: 'bg-rose-50 text-rose-700 border-rose-200',
-    iconColor: 'text-rose-600',
-    bgLight: 'bg-rose-50/40'
+    badge: 'bg-rose-50 text-rose-800 border-rose-200',
+    iconColor: 'text-rose-700',
+    bgLight: 'bg-rose-50/60'
   },
   OTHER: {
-    accentBar: 'bg-gradient-to-r from-slate-500 to-slate-400',
+    accentBar: 'bg-slate-700',
     cardBorder: 'hover:border-slate-300',
     badge: 'bg-slate-100 text-slate-700 border-slate-200',
-    iconColor: 'text-slate-600',
-    bgLight: 'bg-slate-50/40'
+    iconColor: 'text-slate-700',
+    bgLight: 'bg-slate-50'
   }
 };
 
@@ -698,27 +698,27 @@ export default function AdminPortal({ activeSubTab }) {
       {/* SubTab 3: Tata Letak Rak Fisik & Manajemen Kompartemen */}
       {activeSubTab === 'logistics_overview' && (
         <div className="space-y-4">
-          {/* Header Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-3.5 sm:p-5 rounded-xl shadow-md border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+          {/* Header Card */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3.5">
             <div className="space-y-1">
-              <div className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[11px] font-semibold tracking-wide">
-                Instalasi Farmasi & Logistik Fisik
+              <div className="inline-block px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[#155ea3] text-[11px] font-semibold tracking-wide">
+                Logistik & Instalasi Farmasi
               </div>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
                 Tata Letak Rak & Kompartemen Obat
               </h2>
-              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                Visualisasi kompartemen rak fisik farmasi real-time. Memantau kapasitas rak, seluruh batch tersimpan, tanggal kedaluwarsa, dan status persediaan obat.
+              <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
+                Pemantauan lokasi fisik kompartemen rak, kapasitas penyimpanan, tanggal kedaluwarsa batch, dan rotasi FEFO obat.
               </p>
             </div>
             <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
               <button
                 onClick={loadAllData}
-                className="w-full md:w-auto px-3.5 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-medium cursor-pointer transition flex items-center justify-center gap-1.5"
+                className="w-full md:w-auto px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold cursor-pointer transition flex items-center justify-center gap-1.5 active:scale-[0.98]"
                 title="Sinkronisasi data rak"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh Data</span>
+                <span>Muat Ulang Data</span>
               </button>
             </div>
           </div>
@@ -911,20 +911,17 @@ export default function AdminPortal({ activeSubTab }) {
                         {/* Status Badges */}
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           {rack.hasExpiringBatch && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1.5 whitespace-nowrap">
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-                              <span>{rack.expiringCount} ED Dekat</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-800 border border-rose-200 whitespace-nowrap">
+                              {rack.expiringCount} Batch ED Dekat
                             </span>
                           )}
                           {rack.hasLowStock ? (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1.5 whitespace-nowrap">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                              <span>Perlu Restock</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              Perlu Restock
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 whitespace-nowrap">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                              <span>Stok Aman</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                              Stok Aman
                             </span>
                           )}
                         </div>
@@ -1291,25 +1288,26 @@ export default function AdminPortal({ activeSubTab }) {
         </div>
       )}
 
-      {/* Add Medicine Modal (Sesuai Kebutuhan Nyata Klinik Tanpa Bloat Barcode/GTIN) */}
+      {/* Add Medicine Modal */}
       {addMedModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[92vh] my-auto text-xs">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[92vh] my-auto text-xs">
             {/* Modal Header */}
-            <div className="px-5 py-4 bg-gradient-to-r from-[#0f3d6b] to-[#155ea3] text-white flex items-center justify-between shrink-0">
+            <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <Pill className="w-4 h-4 text-white" />
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#155ea3] border border-blue-100 flex items-center justify-center shrink-0">
+                  <Pill className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm">Pendaftaran Master Obat Baru</h3>
-                  <p className="text-[11px] text-white/80">Input data obat klinik dan konfigurasi satuan kemasan</p>
+                  <h3 className="font-bold text-sm text-slate-900">Pendaftaran Master Obat Baru</h3>
+                  <p className="text-[11px] text-slate-500">Konfigurasi data sediaan, satuan bertingkat, dan lokasi rak</p>
                 </div>
               </div>
               <button 
                 type="button" 
                 onClick={() => setAddMedModalOpen(false)} 
-                className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+                aria-label="Tutup Modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1318,35 +1316,36 @@ export default function AdminPortal({ activeSubTab }) {
             <form onSubmit={handleAddMedicineSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto">
               {/* 1. Bentuk Sediaan (Kategori) */}
               <div>
-                <label className="text-slate-800 font-bold block mb-1.5">
+                <label className="text-slate-700 font-semibold block mb-1.5">
                   Bentuk Sediaan Obat <span className="text-rose-500">*</span>
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
-                    { id: 'padat', label: 'Tablet / Kapsul', icon: '💊', sub: 'Oral padat' },
-                    { id: 'cair', label: 'Sirup / Drop', icon: '🧪', sub: 'Oral cair' },
-                    { id: 'salep', label: 'Salep / Krim', icon: '🧴', sub: 'Topikal luar' },
-                    { id: 'injeksi', label: 'Injeksi / Ampul', icon: '💉', sub: 'Steril/Injeksi' }
+                    { id: 'padat', label: 'Tablet / Kapsul', icon: Pill, sub: 'Oral padat' },
+                    { id: 'cair', label: 'Sirup / Cairan', icon: Package, sub: 'Oral cair / botol' },
+                    { id: 'salep', label: 'Salep / Krim', icon: Boxes, sub: 'Topikal / tube' },
+                    { id: 'injeksi', label: 'Injeksi / Ampul', icon: Layers, sub: 'Steril / ampul' }
                   ].map(cat => {
                     const isSelected = newMedForm.category === cat.id;
+                    const IconComp = cat.icon;
                     return (
                       <button
                         key={cat.id}
                         type="button"
                         onClick={() => handleCategoryChange(cat.id)}
-                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                        className={`p-2.5 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
                           isSelected
-                            ? 'bg-blue-50/80 border-[#155ea3] ring-2 ring-[#155ea3]/30 text-[#0f3d6b]'
-                            : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                            ? 'bg-[#155ea3] text-white border-[#155ea3] shadow-xs'
+                            : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full">
-                          <span className="text-base">{cat.icon}</span>
-                          {isSelected && <span className="w-2 h-2 rounded-full bg-[#155ea3]" />}
+                        <div className="flex items-center justify-between w-full mb-1">
+                          <IconComp className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : 'text-slate-400'}`} />
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                         </div>
-                        <div className="mt-1">
+                        <div>
                           <div className="font-bold text-xs">{cat.label}</div>
-                          <div className="text-[10px] text-slate-400">{cat.sub}</div>
+                          <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>{cat.sub}</div>
                         </div>
                       </button>
                     );
@@ -1357,7 +1356,7 @@ export default function AdminPortal({ activeSubTab }) {
               {/* 2. Nama Obat & Kode Obat */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-2">
-                  <label className="text-slate-800 font-bold block mb-1">
+                  <label className="text-slate-700 font-semibold block mb-1">
                     Nama Obat & Kekuatan Sediaan <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1373,12 +1372,12 @@ export default function AdminPortal({ activeSubTab }) {
                         code: prev.code && !prev.code.startsWith('MED-') ? prev.code : generateMedCode(val, prev.category)
                       }));
                     }}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20 shadow-2xs"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3]"
                   />
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-slate-800 font-bold">
+                    <label className="text-slate-700 font-semibold">
                       Kode Obat <span className="text-rose-500">*</span>
                     </label>
                     <button
@@ -1395,15 +1394,15 @@ export default function AdminPortal({ activeSubTab }) {
                     required
                     value={newMedForm.code}
                     onChange={(e) => setNewMedForm({ ...newMedForm, code: e.target.value.toUpperCase() })}
-                    className="w-full font-mono font-bold bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20 uppercase"
+                    className="w-full font-mono font-semibold bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3] uppercase"
                   />
                 </div>
               </div>
 
               {/* 3. Konfigurasi Multi-Satuan Berjenjang */}
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+              <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800 text-xs">
+                  <span className="font-semibold text-slate-800 text-xs">
                     Konversi Satuan & Kemasan
                   </span>
                   <span className="text-[10px] text-slate-500">
@@ -1415,7 +1414,7 @@ export default function AdminPortal({ activeSubTab }) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="text-slate-700 block mb-1 font-semibold">
+                    <label className="text-slate-600 block mb-1 font-medium">
                       Satuan Terkecil (Dasar):
                     </label>
                     <input
@@ -1424,13 +1423,13 @@ export default function AdminPortal({ activeSubTab }) {
                       value={newMedForm.base_unit}
                       onChange={(e) => setNewMedForm({ ...newMedForm, base_unit: e.target.value })}
                       placeholder="Tablet, Botol, Tube, dll"
-                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-800"
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-slate-800 text-xs focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3]"
                     />
                   </div>
 
                   {newMedForm.category === 'padat' && (
                     <div>
-                      <label className="text-slate-700 block mb-1 font-semibold">
+                      <label className="text-slate-600 block mb-1 font-medium">
                         1 Strip Isi ({newMedForm.base_unit}):
                       </label>
                       <input
@@ -1439,13 +1438,13 @@ export default function AdminPortal({ activeSubTab }) {
                         required
                         value={newMedForm.strip_ratio}
                         onChange={(e) => setNewMedForm({ ...newMedForm, strip_ratio: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-800"
+                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-slate-800 text-xs focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3]"
                       />
                     </div>
                   )}
 
                   <div className={newMedForm.category === 'padat' ? '' : 'sm:col-span-2'}>
-                    <label className="text-slate-700 block mb-1 font-semibold">
+                    <label className="text-slate-600 block mb-1 font-medium">
                       {newMedForm.category === 'padat' ? `1 Box Isi (${newMedForm.base_unit}):` : `1 Box / Dus Isi (${newMedForm.base_unit}):`}
                     </label>
                     <input
@@ -1454,19 +1453,19 @@ export default function AdminPortal({ activeSubTab }) {
                       required
                       value={newMedForm.box_ratio}
                       onChange={(e) => setNewMedForm({ ...newMedForm, box_ratio: e.target.value })}
-                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-800"
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-slate-800 text-xs focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3]"
                     />
                   </div>
                 </div>
 
-                <div className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono">
+                <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono">
                   {newMedForm.category === 'padat' ? (
                     <span>
-                      Preview: 1 Box = {newMedForm.box_ratio} {newMedForm.base_unit} · 1 Strip = {newMedForm.strip_ratio} {newMedForm.base_unit}
+                      Rasio: 1 Box = {newMedForm.box_ratio} {newMedForm.base_unit} · 1 Strip = {newMedForm.strip_ratio} {newMedForm.base_unit}
                     </span>
                   ) : (
                     <span>
-                      Preview: 1 Kemasan Besar = {newMedForm.box_ratio} {newMedForm.base_unit}
+                      Rasio: 1 Kemasan Besar = {newMedForm.box_ratio} {newMedForm.base_unit}
                     </span>
                   )}
                 </div>
@@ -1475,13 +1474,13 @@ export default function AdminPortal({ activeSubTab }) {
               {/* 4. Lokasi Rak & Batas Stok Alert */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-slate-800 font-bold block mb-1">Lokasi Rak Penyimpanan:</label>
+                  <label className="text-slate-700 font-semibold block mb-1">Lokasi Rak Penyimpanan:</label>
                   <input
                     type="text"
                     required
                     value={newMedForm.rack_location}
                     onChange={(e) => setNewMedForm({ ...newMedForm, rack_location: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3]"
                     placeholder="Misal: Rak A-01, Rak C-02..."
                   />
                   <div className="text-[10px] text-slate-400 mt-1">
@@ -1490,17 +1489,17 @@ export default function AdminPortal({ activeSubTab }) {
                 </div>
 
                 <div>
-                  <label className="text-slate-800 font-bold block mb-1">Batas Minimum Stok (Alert):</label>
+                  <label className="text-slate-700 font-semibold block mb-1">Batas Minimum Stok (Alert):</label>
                   <input
                     type="number"
                     min="1"
                     required
                     value={newMedForm.min_stock_alert}
                     onChange={(e) => setNewMedForm({ ...newMedForm, min_stock_alert: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#155ea3] focus:ring-1 focus:ring-[#155ea3]"
                   />
                   <div className="text-[10px] text-slate-400 mt-1">
-                    Peringatan bila stok di bawah angka ini
+                    Peringatan bila stok fisik di bawah angka ini
                   </div>
                 </div>
               </div>
@@ -1508,17 +1507,17 @@ export default function AdminPortal({ activeSubTab }) {
               {/* 5. Kontraindikasi Alergi Pasien (Clinical Safety) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-slate-800 font-bold">
+                  <label className="text-slate-700 font-semibold">
                     Kontraindikasi Alergi Pasien <span className="text-slate-400 font-normal">(Opsional)</span>:
                   </label>
-                  <span className="text-[10px] text-slate-400">Peringatan klinis saat dokter meresepkan</span>
+                  <span className="text-[10px] text-slate-400">Peringatan saat dokter meresepkan</span>
                 </div>
                 <input
                   type="text"
                   placeholder="Kosongkan jika tidak ada, atau misal: Penisilin, Sulfa..."
                   value={newMedForm.contraindications}
                   onChange={(e) => setNewMedForm({ ...newMedForm, contraindications: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-rose-800 font-semibold focus:outline-hidden focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-rose-800 font-medium focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
                 />
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                   <span className="text-[10px] text-slate-400 font-medium">Pilihan cepat:</span>
@@ -1540,7 +1539,7 @@ export default function AdminPortal({ activeSubTab }) {
                           });
                         }
                       }}
-                      className="text-[10px] bg-slate-100 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 border border-slate-200 rounded-md px-2 py-0.5 text-slate-600 transition cursor-pointer"
+                      className="text-[10px] bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded px-2 py-0.5 text-slate-700 transition cursor-pointer"
                     >
                       + {allergy}
                     </button>
@@ -1549,17 +1548,17 @@ export default function AdminPortal({ activeSubTab }) {
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setAddMedModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition cursor-pointer"
+                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 font-semibold text-xs transition cursor-pointer active:scale-[0.98]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-xl font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-lg font-semibold text-xs shadow-xs transition cursor-pointer flex items-center gap-1.5 active:scale-[0.98]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Daftarkan Master Obat</span>
@@ -1621,19 +1620,19 @@ export default function AdminPortal({ activeSubTab }) {
             {/* Modal Body */}
             <div className="p-3.5 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 text-xs text-slate-700">
               {/* Printable Shelf Label Card Preview */}
-              <div className="p-3.5 sm:p-4 rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/30 space-y-2.5 sm:space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-indigo-900 font-bold uppercase tracking-wider">
-                  <span>Preview Label Penanda Rak Fisik Farmasi</span>
-                  <span className="text-indigo-600 font-semibold text-[10px]">Standar Akreditasi Farmasi</span>
+              <div className="p-3.5 sm:p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2.5 sm:space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-700 font-bold uppercase tracking-wider">
+                  <span>Preview Label Kompartemen Fisik Rak</span>
+                  <span className="text-[#155ea3] font-semibold text-[10px]">Standar Instalasi Farmasi</span>
                 </div>
 
-                <div className="bg-white p-3.5 sm:p-4 rounded-lg border border-indigo-100 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                <div className="bg-white p-3.5 sm:p-4 rounded-lg border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                   <div className="space-y-1">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Klinik Almedika • Depo Farmasi</div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Klinik ELMedika • Depo Farmasi</div>
                     <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight font-mono">
                       {selectedRackDetail.rackName}
                     </div>
-                    <div className="text-xs font-semibold text-indigo-800">
+                    <div className="text-xs font-semibold text-[#155ea3]">
                       {getZoneInfo(selectedRackDetail.zone).name} — {getZoneInfo(selectedRackDetail.zone).label}
                     </div>
                     <div className="text-[11px] text-slate-500">
@@ -1642,10 +1641,10 @@ export default function AdminPortal({ activeSubTab }) {
                   </div>
 
                   <div className="shrink-0 flex flex-col items-center sm:items-end justify-center p-2.5 bg-slate-50 rounded-lg border border-slate-200 text-center">
-                    <div className="font-mono text-[10px] tracking-widest text-slate-700 bg-white px-3 py-1 rounded border border-slate-300 font-bold">
-                      *{selectedRackDetail.rackName.toUpperCase().replace(/\s+/g, '-') }*
+                    <div className="font-mono text-xs tracking-widest text-slate-800 bg-white px-3 py-1 rounded border border-slate-300 font-bold">
+                      {selectedRackDetail.rackName.toUpperCase().replace(/\s+/g, '-')}
                     </div>
-                    <div className="text-[9px] text-slate-400 mt-1 uppercase font-semibold">Barcode Identifikasi Rak</div>
+                    <div className="text-[9px] text-slate-500 mt-1 uppercase font-semibold">Identifikasi Rak Fisik</div>
                   </div>
                 </div>
               </div>

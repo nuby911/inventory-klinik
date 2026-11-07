@@ -19,19 +19,22 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
         {/* Modal Header */}
-        <div className="px-5 py-3.5 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4 text-sky-400" />
+        <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#155ea3] border border-blue-100 flex items-center justify-center shrink-0">
+              <Tag className="w-4 h-4" />
+            </div>
             <div>
-              <h3 className="font-bold text-sm">Cetak Etiket Aturan Pakai</h3>
-              <p className="text-[11px] text-slate-300">Standar Permenkes No. 73 (Etiket Putih Obat Dalam & Etiket Biru Obat Luar)</p>
+              <h3 className="font-bold text-sm text-slate-900">Cetak Etiket Aturan Pakai</h3>
+              <p className="text-[11px] text-slate-500">Standar Permenkes No. 73 (Etiket Putih & Etiket Biru)</p>
             </div>
           </div>
           <button 
             onClick={onClose} 
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer text-sm"
+            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer text-sm"
+            aria-label="Tutup"
           >
             ✕
           </button>

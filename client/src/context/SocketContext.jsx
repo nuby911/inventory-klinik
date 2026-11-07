@@ -43,7 +43,7 @@ export function SocketProvider({ children }) {
     socketInstance.on('prescription:new', (newRx) => {
       setIncomingAlert({
         type: 'prescription:new',
-        title: '📋 E-Resep Baru Diterima',
+        title: 'E-Resep Baru Diterima',
         message: `${newRx.patient_name} (${newRx.medical_record_number}) - ${newRx.item_count} item obat`,
         timestamp: formatTimeWIB(new Date()),
       });

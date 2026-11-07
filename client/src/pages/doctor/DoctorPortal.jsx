@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { UserPlus, Search, UserCheck, X, Clock } from 'lucide-react';
+import { UserPlus, Search, UserCheck, X, Clock, Pill, FileText } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
@@ -452,7 +452,8 @@ export default function DoctorPortal({ activeSubTab }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>💊 Katalog Obat</span>
+              <Pill className="w-3.5 h-3.5 shrink-0" />
+              <span>Katalog Obat</span>
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700">
                 {filteredMeds.length}
               </span>
@@ -466,7 +467,8 @@ export default function DoctorPortal({ activeSubTab }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>📝 Lembar Resep</span>
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Lembar Resep</span>
               {prescriptionItems.length > 0 && (
                 <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
                   doctorMobileTab === 'pad' ? 'bg-white text-[#155ea3]' : 'bg-[#ec1415] text-white'
@@ -1019,22 +1021,23 @@ export default function DoctorPortal({ activeSubTab }) {
       {/* Modal Input Pasien Baru */}
       {newPatientModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+          <div className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
             {/* Modal Header */}
-            <div className="px-5 py-4 bg-gradient-to-r from-[#0f3d6b] to-[#155ea3] text-white flex items-center justify-between">
+            <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center">
-                  <UserPlus className="w-4 h-4 text-white" />
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#155ea3] border border-blue-100 flex items-center justify-center">
+                  <UserPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm">Input / Daftarkan Pasien Baru</h3>
-                  <p className="text-[11px] text-white/80">Masukkan data identitas pasien untuk memulai peresepan</p>
+                  <h3 className="font-bold text-sm text-slate-900">Input / Daftarkan Pasien Baru</h3>
+                  <p className="text-[11px] text-slate-500">Masukkan data identitas pasien untuk memulai peresepan</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setNewPatientModalOpen(false)}
-                className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+                aria-label="Tutup Modal"
               >
                 <X className="w-4 h-4" />
               </button>

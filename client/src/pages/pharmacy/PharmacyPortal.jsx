@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Clock } from 'lucide-react';
+import { Clock, ListOrdered, Pill } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
 import EtiketModal from '../../components/pharmacy/EtiketModal';
@@ -239,7 +239,8 @@ export default function PharmacyPortal({ activeSubTab }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>📋 Antrean Masuk</span>
+              <ListOrdered className="w-3.5 h-3.5 shrink-0" />
+              <span>Antrean Masuk</span>
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700">
                 {filteredQueue.length}
               </span>
@@ -253,7 +254,8 @@ export default function PharmacyPortal({ activeSubTab }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>💊 Meja Racik</span>
+              <Pill className="w-3.5 h-3.5 shrink-0" />
+              <span>Meja Racik</span>
               {selectedRx && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
                   pharmacyMobileTab === 'workstation' ? 'bg-white text-[#155ea3]' : 'bg-slate-200 text-slate-700'
