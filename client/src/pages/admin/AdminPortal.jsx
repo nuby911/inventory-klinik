@@ -10,7 +10,9 @@ import {
   Pill,
   Sparkles,
   Plus,
-  Boxes
+  Boxes,
+  Package,
+  Layers
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
