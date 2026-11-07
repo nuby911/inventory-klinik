@@ -6,7 +6,11 @@ import {
   ChevronRight, 
   RefreshCw,
   Printer,
-  X
+  X,
+  Pill,
+  Sparkles,
+  Plus,
+  Boxes
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
@@ -141,19 +145,77 @@ export default function AdminPortal({ activeSubTab }) {
     rack_location: ''
   });
 
+  const generateMedCode = (name = '', cat = 'padat') => {
+    let prefix = 'MED-TAB-';
+    if (cat === 'cair') prefix = 'MED-SYR-';
+    else if (cat === 'salep') prefix = 'MED-SLP-';
+    else if (cat === 'injeksi') prefix = 'MED-INJ-';
+
+    const clean = (name || '').replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase();
+    const rand = Math.floor(10 + Math.random() * 90);
+    return clean ? `MED-${clean}-${rand}` : `${prefix}${rand}`;
+  };
+
   const [newMedForm, setNewMedForm] = useState({
     code: '',
     name: '',
     category: 'padat',
-    base_unit: 'Butir',
+    base_unit: 'Tablet',
     min_stock_alert: 20,
     rack_location: 'Rak A-01',
     contraindications: '',
     box_ratio: 100,
-    strip_ratio: 10,
-    bpom_nie: '',
-    barcode: ''
+    strip_ratio: 10
   });
+
+  const handleCategoryChange = (newCat) => {
+    let defaultBase = 'Tablet';
+    let defaultBox = 100;
+    let defaultStrip = 10;
+    let defaultRack = 'Rak A-01';
+
+    if (newCat === 'cair') {
+      defaultBase = 'Botol';
+      defaultBox = 24;
+      defaultStrip = 1;
+      defaultRack = 'Rak C-01';
+    } else if (newCat === 'salep') {
+      defaultBase = 'Tube';
+      defaultBox = 12;
+      defaultStrip = 1;
+      defaultRack = 'Rak D-01';
+    } else if (newCat === 'injeksi') {
+      defaultBase = 'Ampul';
+      defaultBox = 10;
+      defaultStrip = 1;
+      defaultRack = 'Rak E-01';
+    }
+
+    setNewMedForm(prev => ({
+      ...prev,
+      category: newCat,
+      base_unit: defaultBase,
+      box_ratio: defaultBox,
+      strip_ratio: defaultStrip,
+      rack_location: defaultRack,
+      code: prev.name ? generateMedCode(prev.name, newCat) : prev.code
+    }));
+  };
+
+  const openAddMedModal = () => {
+    setNewMedForm({
+      code: generateMedCode('', 'padat'),
+      name: '',
+      category: 'padat',
+      base_unit: 'Tablet',
+      min_stock_alert: 20,
+      rack_location: 'Rak A-01',
+      contraindications: '',
+      box_ratio: 100,
+      strip_ratio: 10
+    });
+    setAddMedModalOpen(true);
+  };
 
   const [actionSuccess, setActionSuccess] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -228,34 +290,37 @@ export default function AdminPortal({ activeSubTab }) {
     e.preventDefault();
     try {
       const units = [];
+      const boxRatio = Number(newMedForm.box_ratio);
+      const stripRatio = Number(newMedForm.strip_ratio);
+
       if (newMedForm.category === 'padat') {
-        if (newMedForm.box_ratio > 1) units.push({ unit_name: 'Box', conversion_ratio: Number(newMedForm.box_ratio) });
-        if (newMedForm.strip_ratio > 1) units.push({ unit_name: 'Strip', conversion_ratio: Number(newMedForm.strip_ratio) });
+        if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
+        if (stripRatio > 1) units.push({ unit_name: 'Strip', conversion_ratio: stripRatio });
       } else if (newMedForm.category === 'cair') {
-        units.push({ unit_name: 'Karton', conversion_ratio: 24 });
+        if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
       } else if (newMedForm.category === 'salep') {
-        units.push({ unit_name: 'Box', conversion_ratio: 12 });
+        if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
+      } else if (newMedForm.category === 'injeksi') {
+        if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
       }
 
       await api.createMedicine({
-        code: newMedForm.code,
-        name: newMedForm.name,
+        code: newMedForm.code.trim().toUpperCase(),
+        name: newMedForm.name.trim(),
         category: newMedForm.category,
-        base_unit: newMedForm.base_unit,
-        min_stock_alert: Number(newMedForm.min_stock_alert),
-        rack_location: newMedForm.rack_location,
-        contraindications: newMedForm.contraindications,
-        bpom_nie: newMedForm.bpom_nie,
-        barcode: newMedForm.barcode,
+        base_unit: newMedForm.base_unit.trim(),
+        min_stock_alert: Number(newMedForm.min_stock_alert) || 10,
+        rack_location: newMedForm.rack_location.trim() || 'Rak Umum',
+        contraindications: newMedForm.contraindications.trim() || null,
         units
       });
 
-      setActionSuccess(`Master obat ${newMedForm.name} berhasil ditambahkan.`);
+      setActionSuccess(`Master obat '${newMedForm.name}' berhasil didaftarkan ke inventori.`);
       setAddMedModalOpen(false);
       loadAllData();
-      setTimeout(() => setActionSuccess(null), 3000);
+      setTimeout(() => setActionSuccess(null), 3500);
     } catch (err) {
-      setActionError(err.message || 'Gagal menambah obat');
+      setActionError(err.message || 'Gagal mendaftarkan obat baru');
     }
   };
 
@@ -399,7 +464,7 @@ export default function AdminPortal({ activeSubTab }) {
                 className="w-full sm:w-56 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-slate-500"
               />
               <div className="flex items-center gap-1 overflow-x-auto pb-1 max-w-full scrollbar-none">
-                {['Semua', 'padat', 'cair', 'salep'].map(c => (
+                {['Semua', 'padat', 'cair', 'salep', 'injeksi'].map(c => (
                   <button
                     key={c}
                     onClick={() => setSelectedCategory(c)}
@@ -421,15 +486,68 @@ export default function AdminPortal({ activeSubTab }) {
                 Muat Ulang
               </button>
               <button
-                onClick={() => setAddMedModalOpen(true)}
-                className="flex-1 sm:flex-initial px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer text-center whitespace-nowrap shadow-xs"
+                onClick={openAddMedModal}
+                className="flex-1 sm:flex-initial px-3.5 py-1.5 bg-[#155ea3] hover:bg-[#0f3d6b] text-white text-xs font-semibold rounded-lg cursor-pointer text-center whitespace-nowrap shadow-xs flex items-center justify-center gap-1.5"
               >
-                + Tambah Obat
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Obat</span>
               </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card View for Medicines */}
+          <div className="divide-y divide-slate-100 sm:hidden">
+            {filteredMeds.map(med => (
+              <div key={med.id} className="py-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-slate-900 text-xs">{med.name}</div>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="font-mono text-[10px] text-slate-500">{med.code}</span>
+                      <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
+                        {med.category}
+                      </span>
+                    </div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
+                    med.stockStatus === 'Aman'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : med.stockStatus === 'Menipis'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-rose-50 text-rose-800 border-rose-200'
+                  }`}>
+                    {med.stockStatus}
+                  </span>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-[11px] space-y-1">
+                  <div className="flex items-center justify-between text-slate-700">
+                    <span className="text-slate-500">Stok Fisik:</span>
+                    <span className="font-bold text-slate-900">{med.breakdownText}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span className="text-slate-500">Lokasi Rak:</span>
+                    <span className="font-medium text-slate-800">{med.rack_location || 'Rak Utama'}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <div className="text-[10px] text-slate-400 font-mono">
+                    Total: {med.total_stock} {med.base_unit}
+                  </div>
+                  <button
+                    onClick={() => openRestock(med)}
+                    className="px-3 py-1 bg-white hover:bg-slate-100 text-[#155ea3] border border-[#155ea3]/30 rounded-lg text-xs font-semibold cursor-pointer"
+                  >
+                    + Restock
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-[10px] border-y border-slate-200">
                 <tr>
@@ -1173,154 +1291,278 @@ export default function AdminPortal({ activeSubTab }) {
         </div>
       )}
 
-      {/* Add Medicine Modal */}
+      {/* Add Medicine Modal (Sesuai Kebutuhan Nyata Klinik Tanpa Bloat Barcode/GTIN) */}
       {addMedModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full overflow-hidden shadow-lg border border-slate-300 text-xs">
-            <div className="px-4 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
-              <div className="font-bold text-sm text-slate-900">Pendaftaran Master Obat Baru</div>
-              <button onClick={() => setAddMedModalOpen(false)} className="text-slate-500 hover:text-slate-800">
-                ✕
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[92vh] my-auto text-xs">
+            {/* Modal Header */}
+            <div className="px-5 py-4 bg-gradient-to-r from-[#0f3d6b] to-[#155ea3] text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <Pill className="w-4 h-4 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm">Pendaftaran Master Obat Baru</h3>
+                  <p className="text-[11px] text-white/80">Input data obat klinik dan konfigurasi satuan kemasan</p>
+                </div>
+              </div>
+              <button 
+                type="button" 
+                onClick={() => setAddMedModalOpen(false)} 
+                className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleAddMedicineSubmit} className="p-4 space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Kode Obat:</label>
+            <form onSubmit={handleAddMedicineSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+              {/* 1. Bentuk Sediaan (Kategori) */}
+              <div>
+                <label className="text-slate-800 font-bold block mb-1.5">
+                  Bentuk Sediaan Obat <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { id: 'padat', label: 'Tablet / Kapsul', icon: '💊', sub: 'Oral padat' },
+                    { id: 'cair', label: 'Sirup / Drop', icon: '🧪', sub: 'Oral cair' },
+                    { id: 'salep', label: 'Salep / Krim', icon: '🧴', sub: 'Topikal luar' },
+                    { id: 'injeksi', label: 'Injeksi / Ampul', icon: '💉', sub: 'Steril/Injeksi' }
+                  ].map(cat => {
+                    const isSelected = newMedForm.category === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat.id)}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                          isSelected
+                            ? 'bg-blue-50/80 border-[#155ea3] ring-2 ring-[#155ea3]/30 text-[#0f3d6b]'
+                            : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-base">{cat.icon}</span>
+                          {isSelected && <span className="w-2 h-2 rounded-full bg-[#155ea3]" />}
+                        </div>
+                        <div className="mt-1">
+                          <div className="font-bold text-xs">{cat.label}</div>
+                          <div className="text-[10px] text-slate-400">{cat.sub}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Nama Obat & Kode Obat */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="text-slate-800 font-bold block mb-1">
+                    Nama Obat & Kekuatan Sediaan <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     required
-                    placeholder="MED-XXX-00"
+                    placeholder="Contoh: Paracetamol 500mg, Amoxicillin Sirup..."
+                    value={newMedForm.name}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewMedForm(prev => ({
+                        ...prev,
+                        name: val,
+                        code: prev.code && !prev.code.startsWith('MED-') ? prev.code : generateMedCode(val, prev.category)
+                      }));
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20 shadow-2xs"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-800 font-bold">
+                      Kode Obat <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNewMedForm(p => ({ ...p, code: generateMedCode(p.name, p.category) }))}
+                      className="text-[10px] text-[#155ea3] hover:underline font-semibold cursor-pointer"
+                      title="Buat ulang kode acak"
+                    >
+                      Acak Kode
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
                     value={newMedForm.code}
                     onChange={(e) => setNewMedForm({ ...newMedForm, code: e.target.value.toUpperCase() })}
-                    className="w-full font-mono bg-white border border-slate-300 rounded px-2 py-1"
+                    className="w-full font-mono font-bold bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20 uppercase"
                   />
                 </div>
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Bentuk Sediaan:</label>
-                  <select
-                    value={newMedForm.category}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, category: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1"
-                  >
-                    <option value="padat">Tablet / Kapsul</option>
-                    <option value="cair">Sirup / Drop</option>
-                    <option value="salep">Salep / Krim</option>
-                  </select>
+              </div>
+
+              {/* 3. Konfigurasi Multi-Satuan Berjenjang */}
+              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800 text-xs">
+                    Konversi Satuan & Kemasan
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    {newMedForm.category === 'padat'
+                      ? 'Hierarki: Box → Strip → Satuan Terkecil'
+                      : 'Hierarki: Kemasan Besar → Satuan Terkecil'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="text-slate-700 block mb-1 font-semibold">
+                      Satuan Terkecil (Dasar):
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newMedForm.base_unit}
+                      onChange={(e) => setNewMedForm({ ...newMedForm, base_unit: e.target.value })}
+                      placeholder="Tablet, Botol, Tube, dll"
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-800"
+                    />
+                  </div>
+
+                  {newMedForm.category === 'padat' && (
+                    <div>
+                      <label className="text-slate-700 block mb-1 font-semibold">
+                        1 Strip Isi ({newMedForm.base_unit}):
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={newMedForm.strip_ratio}
+                        onChange={(e) => setNewMedForm({ ...newMedForm, strip_ratio: e.target.value })}
+                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-800"
+                      />
+                    </div>
+                  )}
+
+                  <div className={newMedForm.category === 'padat' ? '' : 'sm:col-span-2'}>
+                    <label className="text-slate-700 block mb-1 font-semibold">
+                      {newMedForm.category === 'padat' ? `1 Box Isi (${newMedForm.base_unit}):` : `1 Box / Dus Isi (${newMedForm.base_unit}):`}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={newMedForm.box_ratio}
+                      onChange={(e) => setNewMedForm({ ...newMedForm, box_ratio: e.target.value })}
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-800"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono">
+                  {newMedForm.category === 'padat' ? (
+                    <span>
+                      Preview: 1 Box = {newMedForm.box_ratio} {newMedForm.base_unit} · 1 Strip = {newMedForm.strip_ratio} {newMedForm.base_unit}
+                    </span>
+                  ) : (
+                    <span>
+                      Preview: 1 Kemasan Besar = {newMedForm.box_ratio} {newMedForm.base_unit}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <div>
-                <label className="text-slate-700 block mb-1 font-semibold">Nama Obat:</label>
-                <input
-                  type="text"
-                  required
-                  value={newMedForm.name}
-                  onChange={(e) => setNewMedForm({ ...newMedForm, name: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-medium"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
+              {/* 4. Lokasi Rak & Batas Stok Alert */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Satuan Dasar:</label>
+                  <label className="text-slate-800 font-bold block mb-1">Lokasi Rak Penyimpanan:</label>
                   <input
                     type="text"
                     required
-                    value={newMedForm.base_unit}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, base_unit: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">1 Box Isi:</label>
-                  <input
-                    type="number"
-                    value={newMedForm.box_ratio}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, box_ratio: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">1 Strip Isi:</label>
-                  <input
-                    type="number"
-                    value={newMedForm.strip_ratio}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, strip_ratio: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Batas Minimum:</label>
-                  <input
-                    type="number"
-                    value={newMedForm.min_stock_alert}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, min_stock_alert: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Lokasi Rak:</label>
-                  <input
-                    type="text"
                     value={newMedForm.rack_location}
                     onChange={(e) => setNewMedForm({ ...newMedForm, rack_location: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+                    placeholder="Misal: Rak A-01, Rak C-02..."
                   />
+                  <div className="text-[10px] text-slate-400 mt-1">
+                    Zona: A (Tablet), B (Kritis), C (Sirup), D (Salep), E (Injeksi)
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-slate-800 font-bold block mb-1">Batas Minimum Stok (Alert):</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={newMedForm.min_stock_alert}
+                    onChange={(e) => setNewMedForm({ ...newMedForm, min_stock_alert: e.target.value })}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-hidden focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+                  />
+                  <div className="text-[10px] text-slate-400 mt-1">
+                    Peringatan bila stok di bawah angka ini
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Nomor NIE BPOM:</label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: DKL1234567890A1"
-                    value={newMedForm.bpom_nie}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, bpom_nie: e.target.value.toUpperCase() })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-purple-800"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-700 block mb-1 font-semibold">Barcode / GTIN (1D/2D):</label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: 8991234567890"
-                    value={newMedForm.barcode}
-                    onChange={(e) => setNewMedForm({ ...newMedForm, barcode: e.target.value.trim() })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-slate-800"
-                  />
-                </div>
-              </div>
-
+              {/* 5. Kontraindikasi Alergi Pasien (Clinical Safety) */}
               <div>
-                <label className="text-slate-700 block mb-1 font-semibold">Kontraindikasi Alergi:</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-800 font-bold">
+                    Kontraindikasi Alergi Pasien <span className="text-slate-400 font-normal">(Opsional)</span>:
+                  </label>
+                  <span className="text-[10px] text-slate-400">Peringatan klinis saat dokter meresepkan</span>
+                </div>
                 <input
                   type="text"
-                  placeholder="Misal: Penisilin, Beta-Laktam"
+                  placeholder="Kosongkan jika tidak ada, atau misal: Penisilin, Sulfa..."
                   value={newMedForm.contraindications}
                   onChange={(e) => setNewMedForm({ ...newMedForm, contraindications: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-rose-800"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-rose-800 font-semibold focus:outline-hidden focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                 />
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  <span className="text-[10px] text-slate-400 font-medium">Pilihan cepat:</span>
+                  {[
+                    'Golongan Penisilin',
+                    'Golongan Sulfa',
+                    'Aspirin / NSAID',
+                    'Sefalosporin'
+                  ].map(allergy => (
+                    <button
+                      key={allergy}
+                      type="button"
+                      onClick={() => {
+                        const current = newMedForm.contraindications.trim();
+                        if (!current.includes(allergy)) {
+                          setNewMedForm({
+                            ...newMedForm,
+                            contraindications: current ? `${current}, ${allergy}` : allergy
+                          });
+                        }
+                      }}
+                      className="text-[10px] bg-slate-100 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 border border-slate-200 rounded-md px-2 py-0.5 text-slate-600 transition cursor-pointer"
+                    >
+                      + {allergy}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
+              {/* Action Buttons */}
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setAddMedModalOpen(false)}
-                  className="px-3 py-1 text-slate-600 hover:text-slate-800"
+                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded font-medium"
+                  className="px-5 py-2 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-xl font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5"
                 >
-                  Simpan Master
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Daftarkan Master Obat</span>
                 </button>
               </div>
             </form>
