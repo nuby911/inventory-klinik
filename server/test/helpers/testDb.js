@@ -35,11 +35,14 @@ function resetTestDb() {
 function seedTestFixtures() {
   resetTestDb();
 
-  // Users
+  const bcrypt = require('bcryptjs');
+
+// Users
+  const defaultTestHash = bcrypt.hashSync('password123', 8);
   const insertUser = db.prepare('INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)');
-  insertUser.run(1, 'dr. Tirta Mandira', 'dokter@almedika.com', 'hash_dokter', 'dokter');
-  insertUser.run(2, 'apt. Ratna Dewi', 'apoteker@almedika.com', 'hash_apoteker', 'apoteker');
-  insertUser.run(3, 'Admin Logistik', 'admin@almedika.com', 'hash_admin', 'admin');
+  insertUser.run(1, 'dr. Tirta Mandira', 'dokter@almedika.com', defaultTestHash, 'dokter');
+  insertUser.run(2, 'apt. Ratna Dewi', 'apoteker@almedika.com', defaultTestHash, 'apoteker');
+  insertUser.run(3, 'Admin Logistik', 'admin@almedika.com', defaultTestHash, 'admin');
 
   // Patients
   const insertPatient = db.prepare('INSERT INTO patients (id, medical_record_number, name, gender, allergies) VALUES (?, ?, ?, ?, ?)');

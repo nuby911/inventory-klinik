@@ -39,11 +39,25 @@ const {
 const { login } = require('../controllers/authController');
 const { getRecapReport } = require('../controllers/reportController');
 const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
+const rateLimit = require('express-rate-limit');
+
+// Rate limiting for login (Anti-Brute Force)
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 menit
+  max: 15, // Maksimal 15 percobaan per 15 menit per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test', // Skip in automated test runner
+  message: {
+    success: false,
+    message: 'Terlalu banyak percobaan login gagal dari perangkat Anda. Silakan coba kembali dalam 15 menit.'
+  }
+});
 
 // ─────────────────────────────────────────────
 // Authentication (Public — no auth required)
 // ─────────────────────────────────────────────
-router.post('/auth/login', login);
+router.post('/auth/login', loginLimiter, login);
 
 // ─────────────────────────────────────────────
 // Prescriptions

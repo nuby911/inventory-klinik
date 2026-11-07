@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import { SocketContext } from './socketContextDef';
 import { useAuth } from './useAuth';
@@ -27,7 +27,9 @@ export function SocketProvider({ children }) {
 
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 10,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
       auth: { token }
     });
 
@@ -48,7 +50,7 @@ export function SocketProvider({ children }) {
         timestamp: formatTimeWIB(new Date()),
       });
 
-      // Play soft notification beep using Web Audio API (no external file needed)
+      // Play soft notification beep using Web Audio API (safely closed on ended)
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -61,6 +63,9 @@ export function SocketProvider({ children }) {
           gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
           osc.connect(gain);
           gain.connect(audioCtx.destination);
+          osc.onended = () => {
+            audioCtx.close().catch(() => {});
+          };
           osc.start();
           osc.stop(audioCtx.currentTime + 0.6);
         }
@@ -76,8 +81,13 @@ export function SocketProvider({ children }) {
     };
   }, [currentUser?.token]);
 
+  const value = useMemo(
+    () => ({ socket, isConnected, incomingAlert, setIncomingAlert }),
+    [socket, isConnected, incomingAlert]
+  );
+
   return (
-    <SocketContext.Provider value={{ socket, isConnected, incomingAlert, setIncomingAlert }}>
+    <SocketContext.Provider value={value}>
       {children}
     </SocketContext.Provider>
   );

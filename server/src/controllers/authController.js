@@ -33,7 +33,7 @@ async function login(req, res) {
     if (!user) {
       return res.status(401).json({ 
         success: false, 
-        message: 'Kredensial pengguna tidak ditemukan. Pastikan email terdaftar.' 
+        message: 'Email atau password tidak valid.' 
       });
     }
 
@@ -41,24 +41,20 @@ async function login(req, res) {
     if (role && user.role !== role.toLowerCase()) {
       return res.status(403).json({ 
         success: false, 
-        message: `Akses Ditolak: Akun '${user.name}' adalah '${user.role.toUpperCase()}'. Anda tidak diizinkan masuk ke portal '${role.toUpperCase()}'.` 
+        message: 'Akses Ditolak (403 Forbidden): Akun Anda tidak memiliki izin untuk mengakses portal ini.' 
       });
     }
 
-    // Password verification: support bcrypt hash and seed demo passwords
+    // Password verification: strictly bcrypt
     let passwordValid = false;
-    if (user.password_hash.startsWith('$2a$') || user.password_hash.startsWith('$2b$')) {
+    if (user.password_hash && (user.password_hash.startsWith('$2a$') || user.password_hash.startsWith('$2b$'))) {
       passwordValid = await bcrypt.compare(password, user.password_hash);
-    } else {
-      // Legacy seed password comparison (hash_admin, password123, almedika123, etc.)
-      const allowedDemo = ['almedika123', 'password123', '123456', `hash_${user.role}`, user.password_hash];
-      passwordValid = allowedDemo.includes(password);
     }
 
     if (!passwordValid) {
       return res.status(401).json({ 
         success: false, 
-        message: 'Password salah. Silakan coba kembali.' 
+        message: 'Email atau password tidak valid.' 
       });
     }
 

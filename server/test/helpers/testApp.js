@@ -1,9 +1,31 @@
 const express = require('express');
+const jwt = require('jsonwebtoken');
+const { JWT_SECRET } = require('../../src/middlewares/authMiddleware');
 const apiRoutes = require('../../src/routes/api');
 
 function createTestApp() {
   const app = express();
   app.use(express.json());
+
+  // Test Harness Bridge: Convert test headers to signed JWT so production middleware is strictly JWT-only
+  app.use((req, res, next) => {
+    const testRole = req.headers['x-user-role'];
+    const testId = req.headers['x-user-id'];
+    if (testRole && !req.headers.authorization) {
+      const token = jwt.sign(
+        {
+          id: testId ? Number(testId) : 1,
+          role: String(testRole).toLowerCase(),
+          email: `${testRole}@almedika.com`,
+          name: `Test ${testRole}`
+        },
+        JWT_SECRET,
+        { expiresIn: '1h' }
+      );
+      req.headers.authorization = `Bearer ${token}`;
+    }
+    next();
+  });
 
   // Mock Socket.io instance so controller events don't throw
   const mockIo = {

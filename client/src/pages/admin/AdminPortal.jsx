@@ -8,7 +8,6 @@ import {
   Printer,
   X,
   Pill,
-  Sparkles,
   Plus,
   Boxes,
   Package,

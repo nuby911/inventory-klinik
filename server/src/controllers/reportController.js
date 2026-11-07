@@ -86,6 +86,7 @@ function getRecapReport(req, res) {
       LEFT JOIN users u ON p.doctor_id = u.id
       ${whereClause}
       ORDER BY p.created_at DESC
+      LIMIT 200
     `).all(...params);
 
     // 3. Top dispensed / prescribed medicines in the period

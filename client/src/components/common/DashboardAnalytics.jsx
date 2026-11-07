@@ -49,11 +49,15 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  // Real-time synchronization for dashboard
+  // Real-time synchronization for dashboard with debounce to prevent fetch storms
   useEffect(() => {
     if (!socket) return;
+    let debounceTimer = null;
     const handleRefresh = () => {
-      fetchDashboardData();
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        fetchDashboardData();
+      }, 300);
     };
 
     socket.on('prescription:new', handleRefresh);
@@ -62,6 +66,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
     socket.on('stock:updated', handleRefresh);
 
     return () => {
+      clearTimeout(debounceTimer);
       socket.off('prescription:new', handleRefresh);
       socket.off('prescription:status_changed', handleRefresh);
       socket.off('prescription:dispensed', handleRefresh);

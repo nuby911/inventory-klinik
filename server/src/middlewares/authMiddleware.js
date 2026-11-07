@@ -1,10 +1,9 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'almedika_klinik_secret_jwt_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'almedika_secure_clinical_jwt_secret_key_production_2026_salt_911';
 
 /**
- * requireAuth — verifies cryptographically signed JWT from Authorization Bearer header,
- * with graceful fallback to x-user-role for automated test harness compatibility.
+ * requireAuth — strictly verifies cryptographically signed JWT from Authorization Bearer header.
  */
 function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -27,20 +26,6 @@ function requireAuth(req, res, next) {
     }
   }
 
-  // Fallback for header compatibility (strictly isolated to automated test harness)
-  if (process.env.NODE_ENV === 'test') {
-    const userRole = req.headers['x-user-role'];
-    const userId = req.headers['x-user-id'];
-
-    if (userRole) {
-      req.user = {
-        id: userId ? Number(userId) : null,
-        role: String(userRole).toLowerCase()
-      };
-      return next();
-    }
-  }
-
   return res.status(401).json({
     success: false,
     message: 'Akses Ditolak (401 Unauthorized): Sesi tidak valid. Silakan login kembali.'
@@ -51,8 +36,7 @@ function requireRole(allowedRoles = []) {
   const roles = (Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles]).map(r => r.toLowerCase());
 
   return (req, res, next) => {
-    const fallbackHeaderRole = process.env.NODE_ENV === 'test' ? req.headers['x-user-role']?.toLowerCase() : null;
-    const userRole = req.user?.role || fallbackHeaderRole;
+    const userRole = req.user?.role;
 
     if (!userRole) {
       return res.status(401).json({

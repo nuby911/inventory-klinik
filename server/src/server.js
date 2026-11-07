@@ -1,9 +1,12 @@
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
+
 const express = require('express');
 const http = require('http');
-const path = require('path');
 const fs = require('fs');
 const { Server } = require('socket.io');
 const cors = require('cors');
+const helmet = require('helmet');
 const jwt = require('jsonwebtoken');
 const apiRoutes = require('./routes/api');
 const seedDatabase = require('./seeds/initialData');
@@ -13,11 +16,31 @@ const { JWT_SECRET } = require('./middlewares/authMiddleware');
 const app = express();
 const server = http.createServer(app);
 
+// Security Headers (Defense-in-depth)
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
+app.disable('x-powered-by');
+
+// Calibrated CORS Policy
+const allowedOrigins = process.env.ALLOWED_ORIGINS 
+  ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()) 
+  : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5000'];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'test') {
+      return callback(null, true);
+    }
+    return callback(new Error('Akses ditolak oleh kebijakan CORS Klinik Almedika.'));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS']
+};
+
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE']
-  }
+  cors: corsOptions
 });
 
 // Socket.io Handshake Token Authentication & Scoped Room Assignment
@@ -35,8 +58,8 @@ io.use((socket, next) => {
   next();
 });
 
-app.use(cors());
-app.use(express.json());
+app.use(cors(corsOptions));
+app.use(express.json({ limit: '200kb' }));
 
 // Store io instance on app for controllers to access
 app.set('io', io);
@@ -65,13 +88,12 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-// Global Centralized JSON Error Handler
+// Global Centralized JSON Error Handler (Anti-leakage)
 app.use((err, req, res, next) => {
   console.error('[Klinik Almedika Server Error]', err);
   res.status(err.status || 500).json({
     success: false,
-    message: err.message || 'Terjadi kesalahan sistem internal pada server klinik.',
-    ...(process.env.NODE_ENV !== 'production' && { stack: err.stack })
+    message: err.message || 'Terjadi kesalahan sistem internal pada server klinik.'
   });
 });
 

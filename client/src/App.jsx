@@ -19,6 +19,7 @@ import { SocketProvider } from './context/SocketContext';
 import Sidebar from './components/common/Sidebar';
 import TopBar from './components/common/TopBar';
 import DashboardAnalytics from './components/common/DashboardAnalytics';
+import ErrorBoundary from './components/common/ErrorBoundary';
 import LoginPage from './pages/auth/LoginPage';
 
 // Code Splitting: Lazy-load role portals and recap view
@@ -243,27 +244,29 @@ function MainApp() {
 
         {/* Dedicated Workspace View based on Logged-in Role */}
         <main className="flex-1 p-2 sm:p-5 lg:p-8 -mt-2 pb-24 lg:pb-8">
-          <Suspense fallback={<PortalFallback />}>
-            {activeSubTab === 'reports' ? (
-              <ReportRecapView />
-            ) : activeSubTab === 'dashboard' || !ROUTE_RULES[currentUser?.role]?.subtabs.includes(activeSubTab) ? (
-              <DashboardAnalytics setActiveSubTab={handleTabChange} />
-            ) : (
-              <>
-                {currentUser.role === 'dokter' && (
-                  <DoctorPortal activeSubTab={activeSubTab} />
-                )}
+          <ErrorBoundary>
+            <Suspense fallback={<PortalFallback />}>
+              {activeSubTab === 'reports' ? (
+                <ReportRecapView />
+              ) : activeSubTab === 'dashboard' || !ROUTE_RULES[currentUser?.role]?.subtabs.includes(activeSubTab) ? (
+                <DashboardAnalytics setActiveSubTab={handleTabChange} />
+              ) : (
+                <>
+                  {currentUser.role === 'dokter' && (
+                    <DoctorPortal activeSubTab={activeSubTab} />
+                  )}
 
-                {currentUser.role === 'apoteker' && (
-                  <PharmacyPortal activeSubTab={activeSubTab} />
-                )}
+                  {currentUser.role === 'apoteker' && (
+                    <PharmacyPortal activeSubTab={activeSubTab} />
+                  )}
 
-                {currentUser.role === 'admin' && (
-                  <AdminPortal activeSubTab={activeSubTab} />
-                )}
-              </>
-            )}
-          </Suspense>
+                  {currentUser.role === 'admin' && (
+                    <AdminPortal activeSubTab={activeSubTab} />
+                  )}
+                </>
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
 
         {/* Mobile Bottom Navigation Bar (Optimized for one-handed operation on mobile & tablets) */}

@@ -62,7 +62,14 @@ function getAdjustmentKpis(req, res) {
 function createAdjustment(req, res) {
   try {
     const { batch_id, adjustment_type, unit_selected, quantity_input, reason, distributor } = req.body;
-    const user_id = req.user?.id || req.body.user_id || 2;
+    // Strict identity binding to authenticated staff user ID (Anti-spoofing)
+    const user_id = req.user?.id;
+    if (!user_id || !Number.isInteger(Number(user_id))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Sesi pengguna tidak valid. Operasi penyesuaian stok ditolak.'
+      });
+    }
 
     if (!batch_id || !adjustment_type || !quantity_input || !reason) {
       return res.status(400).json({ success: false, message: 'Batch, jenis penyesuaian, kuantitas, dan alasan wajib diisi' });
@@ -77,7 +84,7 @@ function createAdjustment(req, res) {
     }
 
     const qtyNumber = Number(quantity_input);
-    if (isNaN(qtyNumber) || qtyNumber <= 0) {
+    if (!Number.isFinite(qtyNumber) || qtyNumber <= 0) {
       return res.status(400).json({ success: false, message: 'Kuantitas penyesuaian harus berupa angka positif lebih besar dari 0' });
     }
 
@@ -102,17 +109,19 @@ function createAdjustment(req, res) {
       });
     }
 
-    // Generate collision-safe reference code
-    const maxIdRow = db.prepare('SELECT MAX(id) as maxId FROM stock_adjustments').get();
-    const nextNum = (maxIdRow?.maxId || 0) + 1;
     const year = new Date().getFullYear();
-    let adjustment_code = `ADJ-${year}-${String(nextNum).padStart(4, '0')}`;
-    const existingCode = db.prepare('SELECT id FROM stock_adjustments WHERE adjustment_code = ?').get(adjustment_code);
-    if (existingCode) {
-      adjustment_code = `ADJ-${year}-${String(nextNum).padStart(4, '0')}-${Math.floor(100 + Math.random() * 900)}`;
-    }
+    let adjustment_code = null;
 
     const executeTx = db.transaction(() => {
+      // Generate collision-safe reference code inside atomic transaction
+      const maxIdRow = db.prepare('SELECT MAX(id) as maxId FROM stock_adjustments').get();
+      const nextNum = (maxIdRow?.maxId || 0) + 1;
+      adjustment_code = `ADJ-${year}-${String(nextNum).padStart(4, '0')}`;
+      const existingCode = db.prepare('SELECT id FROM stock_adjustments WHERE adjustment_code = ?').get(adjustment_code);
+      if (existingCode) {
+        adjustment_code = `ADJ-${year}-${String(nextNum).padStart(4, '0')}-${Math.floor(100 + Math.random() * 900)}`;
+      }
+
       // Deduct from batch with negative stock defense
       const batchUpdate = db.prepare('UPDATE medicine_batches SET stock_qty = stock_qty - ? WHERE id = ? AND stock_qty >= ?').run(qtyBase, batch_id, qtyBase);
       if (batchUpdate.changes === 0) {

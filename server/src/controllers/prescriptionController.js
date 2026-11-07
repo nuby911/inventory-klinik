@@ -112,10 +112,20 @@ function createPrescription(req, res) {
   try {
     const { patient_id, patient_name, patient_gender, patient_date_of_birth, patient_allergies, notes, items } = req.body;
     // Strict identity binding to authenticated session
-    const doctor_id = req.user?.id || 1;
+    const doctor_id = req.user?.id;
+    if (!doctor_id || !Number.isInteger(Number(doctor_id))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Sesi dokter tidak valid. Silakan login kembali.'
+      });
+    }
 
     if ((!patient_id && !patient_name) || !items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Data pasien (ID atau Nama) dan item resep wajib diisi' });
+    }
+
+    if (items.length > 50) {
+      return res.status(400).json({ success: false, message: 'Maksimal 50 item obat per lembar resep.' });
     }
 
     // Validate item inputs including strict number check (anti-NaN bypass)
@@ -144,18 +154,19 @@ function createPrescription(req, res) {
       }
     }
 
-    // Generate collision-safe prescription code
-    const maxIdRow = db.prepare('SELECT MAX(id) as maxId FROM prescriptions').get();
-    const nextNum = (maxIdRow?.maxId || 0) + 1;
     const year = new Date().getFullYear();
-    let prescription_code = `ER-${year}-${String(nextNum).padStart(4, '0')}`;
-    const existingCode = db.prepare('SELECT id FROM prescriptions WHERE prescription_code = ?').get(prescription_code);
-    if (existingCode) {
-      prescription_code = `ER-${year}-${String(nextNum).padStart(4, '0')}-${Math.floor(100 + Math.random() * 900)}`;
-    }
 
     // Atomic transaction creating patient (if new) and prescription
     const createTransaction = db.transaction(() => {
+      // Generate collision-safe prescription code inside atomic transaction
+      const maxIdRow = db.prepare('SELECT MAX(id) as maxId FROM prescriptions').get();
+      const nextNum = (maxIdRow?.maxId || 0) + 1;
+      let prescription_code = `ER-${year}-${String(nextNum).padStart(4, '0')}`;
+      const existingCode = db.prepare('SELECT id FROM prescriptions WHERE prescription_code = ?').get(prescription_code);
+      if (existingCode) {
+        prescription_code = `ER-${year}-${String(nextNum).padStart(4, '0')}-${Math.floor(100 + Math.random() * 900)}`;
+      }
+
       let resolvedPatientId = patient_id;
 
       if (!resolvedPatientId && patient_name && typeof patient_name === 'string' && patient_name.trim()) {
@@ -308,8 +319,14 @@ function updatePrescriptionStatus(req, res) {
 function dispensePrescription(req, res) {
   try {
     const { id } = req.params;
-    // Bind to authenticated pharmacist ID
-    const pharmacist_id = req.user?.id || 2;
+    // Strict identity binding to authenticated pharmacist ID
+    const pharmacist_id = req.user?.id;
+    if (!pharmacist_id || !Number.isInteger(Number(pharmacist_id))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Sesi apoteker tidak valid. Silakan login kembali.'
+      });
+    }
 
     const result = dispensePrescriptionFEFO(Number(id), pharmacist_id);
 
