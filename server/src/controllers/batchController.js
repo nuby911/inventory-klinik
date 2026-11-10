@@ -18,7 +18,7 @@ function getBatches(req, res) {
     }
 
     if (expiring_soon) {
-      query += ` AND date(b.expired_date) <= date('now', '+60 days')`;
+      query += ` AND date(b.expired_date) <= date('now', '+7 hours', '+60 days')`;
     }
 
     query += ` ORDER BY b.expired_date ASC`;
@@ -50,7 +50,7 @@ function getExpiringBatches(req, res) {
       SELECT b.*, m.name as medicine_name, m.code as medicine_code, m.base_unit
       FROM medicine_batches b
       JOIN medicines m ON b.medicine_id = m.id
-      WHERE b.stock_qty > 0 AND date(b.expired_date) <= date('now', '+' || ? || ' days')
+      WHERE b.stock_qty > 0 AND date(b.expired_date) <= date('now', '+7 hours', '+' || ? || ' days')
       ORDER BY b.expired_date ASC
     `).all(days);
 

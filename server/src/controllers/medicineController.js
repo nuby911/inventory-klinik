@@ -228,7 +228,7 @@ function getKpiStats(req, res) {
     const criticalBatches = db.prepare(`
       SELECT COUNT(*) as count 
       FROM medicine_batches 
-      WHERE stock_qty > 0 AND date(expired_date) <= date('now', '+60 days')
+      WHERE stock_qty > 0 AND date(expired_date) <= date('now', '+7 hours', '+60 days')
     `).get().count;
 
     res.json({

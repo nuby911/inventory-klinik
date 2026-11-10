@@ -67,7 +67,7 @@ export const api = {
   getPrescriptionById: (id) => request(`/prescriptions/${id}`),
   createPrescription: (payload) => request('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
   updatePrescriptionStatus: (id, status) => request(`/prescriptions/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-  dispensePrescription: (id, pharmacist_id = 2) => request(`/prescriptions/${id}/dispense`, { method: 'POST', body: JSON.stringify({ pharmacist_id }) }),
+  dispensePrescription: (id) => request(`/prescriptions/${id}/dispense`, { method: 'POST' }),
   getEtiketData: (id) => request(`/prescriptions/${id}/etiket`),
 
   // Medicines

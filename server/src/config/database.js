@@ -105,13 +105,13 @@ function initSchema() {
         notes TEXT
     );
 
-    -- 8. Table Stock Adjustments & Returns
+    -- 8. Table Stock Adjustments & Returns (Supports both deficit deductions & physical opname surplus)
     CREATE TABLE IF NOT EXISTS stock_adjustments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         adjustment_code TEXT UNIQUE,
         batch_id INTEGER REFERENCES medicine_batches(id) ON DELETE CASCADE,
         user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
-        adjustment_type TEXT CHECK (adjustment_type IN ('retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment')),
+        adjustment_type TEXT CHECK (adjustment_type IN ('retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment', 'stock_opname_surplus')),
         quantity_base_unit INTEGER NOT NULL CHECK (quantity_base_unit > 0),
         reason TEXT NOT NULL,
         distributor TEXT,
@@ -144,9 +144,29 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_adjustments_batch ON stock_adjustments(batch_id);
     CREATE INDEX IF NOT EXISTS idx_adjustments_type ON stock_adjustments(adjustment_type);
     CREATE INDEX IF NOT EXISTS idx_medicines_cat_name ON medicines(category, name);
+
+    -- 10. Database View: v_medicine_sellable_stock (Separates active sellable non-expired stock from expired quarantine)
+    CREATE VIEW IF NOT EXISTS v_medicine_sellable_stock AS
+    SELECT 
+        m.id AS medicine_id,
+        m.code,
+        m.name,
+        m.category,
+        m.base_unit,
+        m.min_stock_alert,
+        m.rack_location,
+        m.contraindications,
+        m.bpom_nie,
+        m.barcode,
+        COALESCE(SUM(CASE WHEN date(b.expired_date) >= date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS sellable_stock,
+        COALESCE(SUM(CASE WHEN date(b.expired_date) < date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS expired_stock,
+        COALESCE(SUM(b.stock_qty), 0) AS physical_stock
+    FROM medicines m
+    LEFT JOIN medicine_batches b ON m.id = b.medicine_id
+    GROUP BY m.id;
   `);
 
-  // Migration: Ensure bpom_nie and barcode exist for existing DBs
+  // Migrations for existing databases
   try {
     const tableInfo = db.pragma('table_info(medicines)');
     const colNames = tableInfo.map(c => c.name);
@@ -159,6 +179,33 @@ function initSchema() {
 
     // Populate missing barcodes and BPOM NIEs for sample catalog
     db.prepare("UPDATE medicines SET bpom_nie = 'DKL1904414810H1', barcode = '08999999008013' WHERE code = 'MED-DEX-05' AND (bpom_nie IS NULL OR barcode IS NULL)").run();
+
+    // Migrate stock_adjustments constraint to include stock_opname_surplus if needed
+    const adjTable = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='stock_adjustments'").get();
+    if (adjTable && !adjTable.sql.includes('stock_opname_surplus')) {
+      db.pragma('foreign_keys = OFF');
+      db.exec(`
+        BEGIN TRANSACTION;
+        CREATE TABLE stock_adjustments_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            adjustment_code TEXT UNIQUE,
+            batch_id INTEGER REFERENCES medicine_batches(id) ON DELETE CASCADE,
+            user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+            adjustment_type TEXT CHECK (adjustment_type IN ('retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment', 'stock_opname_surplus')),
+            quantity_base_unit INTEGER NOT NULL CHECK (quantity_base_unit > 0),
+            reason TEXT NOT NULL,
+            distributor TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO stock_adjustments_new SELECT * FROM stock_adjustments;
+        DROP TABLE stock_adjustments;
+        ALTER TABLE stock_adjustments_new RENAME TO stock_adjustments;
+        CREATE INDEX IF NOT EXISTS idx_adjustments_batch ON stock_adjustments(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_adjustments_type ON stock_adjustments(adjustment_type);
+        COMMIT;
+      `);
+      db.pragma('foreign_keys = ON');
+    }
   } catch (e) {
     console.error('Migration error:', e);
   }

@@ -43,6 +43,7 @@ function getAdjustmentKpis(req, res) {
     const damagedCount = db.prepare(`SELECT COUNT(DISTINCT batch_id) as count FROM stock_adjustments WHERE adjustment_type = 'damaged'`).get().count;
     const disposalCount = db.prepare(`SELECT COUNT(DISTINCT batch_id) as count FROM stock_adjustments WHERE adjustment_type = 'expired_disposal'`).get().count;
     const opnameCount = db.prepare(`SELECT COUNT(*) as count FROM stock_adjustments WHERE adjustment_type = 'stock_opname_adjustment'`).get().count;
+    const surplusCount = db.prepare(`SELECT COUNT(*) as count FROM stock_adjustments WHERE adjustment_type = 'stock_opname_surplus'`).get().count;
 
     res.json({
       success: true,
@@ -50,7 +51,8 @@ function getAdjustmentKpis(req, res) {
         returSupplierCount: returCount,
         damagedCount: damagedCount,
         disposalCount: disposalCount,
-        opnameAdjustmentCount: opnameCount
+        opnameAdjustmentCount: opnameCount,
+        opnameSurplusCount: surplusCount
       }
     });
   } catch (error) {
@@ -75,7 +77,7 @@ function createAdjustment(req, res) {
       return res.status(400).json({ success: false, message: 'Batch, jenis penyesuaian, kuantitas, dan alasan wajib diisi' });
     }
 
-    const ALLOWED_TYPES = ['retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment'];
+    const ALLOWED_TYPES = ['retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment', 'stock_opname_surplus'];
     if (!ALLOWED_TYPES.includes(adjustment_type)) {
       return res.status(400).json({
         success: false,
@@ -101,8 +103,9 @@ function createAdjustment(req, res) {
 
     const unit = unit_selected || batch.base_unit;
     const qtyBase = convertToBaseUnit(batch.medicine_id, unit, qtyNumber);
+    const isSurplus = adjustment_type === 'stock_opname_surplus';
 
-    if (qtyBase > batch.stock_qty) {
+    if (!isSurplus && qtyBase > batch.stock_qty) {
       return res.status(400).json({
         success: false,
         message: `Kuantitas penyesuaian (${qtyBase} ${batch.base_unit}) melebihi sisa stok batch (${batch.stock_qty} ${batch.base_unit})`
@@ -122,16 +125,23 @@ function createAdjustment(req, res) {
         adjustment_code = `ADJ-${year}-${String(nextNum).padStart(4, '0')}-${Math.floor(100 + Math.random() * 900)}`;
       }
 
-      // Deduct from batch with negative stock defense
-      const batchUpdate = db.prepare('UPDATE medicine_batches SET stock_qty = stock_qty - ? WHERE id = ? AND stock_qty >= ?').run(qtyBase, batch_id, qtyBase);
-      if (batchUpdate.changes === 0) {
-        throw new Error('Gagal memotong stok batch: sisa stok tidak mencukupi.');
-      }
+      if (isSurplus) {
+        // Increase batch stock
+        db.prepare('UPDATE medicine_batches SET stock_qty = stock_qty + ? WHERE id = ?').run(qtyBase, batch_id);
+        // Increase master medicine total stock
+        db.prepare('UPDATE medicines SET total_stock = total_stock + ? WHERE id = ?').run(qtyBase, batch.medicine_id);
+      } else {
+        // Deduct from batch with negative stock defense
+        const batchUpdate = db.prepare('UPDATE medicine_batches SET stock_qty = stock_qty - ? WHERE id = ? AND stock_qty >= ?').run(qtyBase, batch_id, qtyBase);
+        if (batchUpdate.changes === 0) {
+          throw new Error('Gagal memotong stok batch: sisa stok tidak mencukupi.');
+        }
 
-      // Deduct from medicine total stock
-      const medUpdate = db.prepare('UPDATE medicines SET total_stock = total_stock - ? WHERE id = ? AND total_stock >= ?').run(qtyBase, batch.medicine_id, qtyBase);
-      if (medUpdate.changes === 0) {
-        throw new Error('Gagal memotong stok master: sisa stok master tidak mencukupi.');
+        // Deduct from medicine total stock
+        const medUpdate = db.prepare('UPDATE medicines SET total_stock = total_stock - ? WHERE id = ? AND total_stock >= ?').run(qtyBase, batch.medicine_id, qtyBase);
+        if (medUpdate.changes === 0) {
+          throw new Error('Gagal memotong stok master: sisa stok master tidak mencukupi.');
+        }
       }
 
       // Insert adjustment log with explicit ISO UTC timestamp
@@ -161,15 +171,17 @@ function createAdjustment(req, res) {
       io.emit('stock:updated');
     }
 
+    const actionText = isSurplus ? 'bertambah' : 'berkurang';
     res.status(201).json({
       success: true,
-      message: `Mutasi stok ${adjustment_code} berhasil dicatat. Stok batch berkurang ${qtyBase} ${batch.base_unit}.`,
+      message: `Mutasi stok ${adjustment_code} berhasil dicatat. Stok batch ${actionText} ${qtyBase} ${batch.base_unit}.`,
       data: {
         id: newAdjId,
         adjustment_code,
         batch_number: batch.batch_number,
         medicine_name: batch.medicine_name,
-        quantity_base_unit: qtyBase
+        quantity_base_unit: qtyBase,
+        is_surplus: isSurplus
       }
     });
   } catch (error) {

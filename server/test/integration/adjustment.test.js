@@ -146,4 +146,48 @@ describe('Stock Adjustments (Integration Tests)', () => {
 
     assert.strictEqual(res.status, 404);
   });
+
+  it('should successfully record a positive stock opname surplus adjustment and increase inventory', async () => {
+    // Batch 1 has 30 Butir, Med 1 has 150 Butir. Add surplus of 15 Butir.
+    const res = await fetch(`${serverInfo.url}/api/adjustments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-role': 'admin',
+        'x-user-id': '3'
+      },
+      body: JSON.stringify({
+        batch_id: 1,
+        adjustment_type: 'stock_opname_surplus',
+        quantity_input: 15,
+        unit_selected: 'Butir',
+        reason: 'Ditemukan surplus fisik 15 butir pada rak A-01 saat rekonsiliasi stok opname'
+      })
+    });
+
+    const body = await res.json();
+    assert.strictEqual(res.status, 201);
+    assert.strictEqual(body.success, true);
+    assert.strictEqual(body.data.is_surplus, true);
+    assert.strictEqual(body.data.quantity_base_unit, 15);
+
+    // Verify batch increased (30 + 15 = 45)
+    const b1 = db.prepare('SELECT stock_qty FROM medicine_batches WHERE id = 1').get();
+    assert.strictEqual(b1.stock_qty, 45);
+
+    // Verify medicine total increased (150 + 15 = 165)
+    const med = db.prepare('SELECT total_stock FROM medicines WHERE id = 1').get();
+    assert.strictEqual(med.total_stock, 165);
+
+    // Verify KPI includes opnameSurplusCount
+    const kpiRes = await fetch(`${serverInfo.url}/api/adjustments/kpis`, {
+      headers: {
+        'x-user-role': 'admin',
+        'x-user-id': '3'
+      }
+    });
+    const kpiBody = await kpiRes.json();
+    assert.strictEqual(kpiRes.status, 200);
+    assert.strictEqual(kpiBody.data.opnameSurplusCount >= 1, true);
+  });
 });
