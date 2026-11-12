@@ -66,7 +66,7 @@ export default function LoginPage() {
   const activeRole = roles.find(r => r.id === selectedRole) || roles[0];
 
   return (
-    <div className="min-h-dvh w-full relative flex items-center justify-center p-4 sm:p-8 lg:p-12 overflow-hidden font-sans">
+    <div className="min-h-dvh w-full relative flex items-center justify-center p-4 sm:p-6 lg:p-8 overflow-y-auto font-sans">
       
       {/* ───────────────────────────────────────────────────────────
           Full-Screen Background Wallpaper (Level & Clean, No Text Overlay)
@@ -83,12 +83,10 @@ export default function LoginPage() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Main Container (Anchors to Right on Desktop within Max Bounds)
+          Floating Frosted-Glass Login Card (Centered on Screen)
+          Directly behind this card the background is blurred (backdrop-blur)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-7xl mx-auto flex items-center justify-center lg:justify-end">
-        
-        {/* Floating Frosted-Glass Login Card */}
-        <div className="w-full max-w-[420px] bg-slate-950/50 backdrop-blur-2xl rounded-3xl border border-white/20 shadow-[0_25px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/10 p-7 sm:p-9 text-white">
+      <div className="relative z-10 w-full max-w-[420px] my-auto bg-slate-950/50 backdrop-blur-2xl rounded-3xl border border-white/20 shadow-[0_25px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/10 p-7 sm:p-9 text-white">
           
           {/* Brand Header */}
           <div className="mb-6">
@@ -228,8 +226,6 @@ export default function LoginPage() {
             </div>
 
           </form>
-
-        </div>
 
       </div>
 
