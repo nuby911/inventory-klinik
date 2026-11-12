@@ -90,43 +90,45 @@ export default function LoginPage() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Top Brand Header (Clinic Logo Badge & Typography)
-          ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 flex items-center justify-center gap-3.5 mb-5 sm:mb-7 text-white select-none">
-        <img 
-          src="/logo-badge.png" 
-          alt="Logo Klinik ELMedika" 
-          className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 drop-shadow-xl rounded-full object-contain ring-2 ring-white/40 bg-white" 
-        />
-        <div className="flex flex-col">
-          <div className="font-extrabold text-2xl sm:text-3xl tracking-tight leading-none text-white drop-shadow-md">
-            <span>Klinik </span>
-            <span className="text-white">EL</span>
-            <span className="text-[#ff4d4f]">Medika</span>
-          </div>
-          <span className="font-semibold text-xs sm:text-sm tracking-wider uppercase text-sky-200/90 mt-1.5 drop-shadow-xs">
-            Praktek Dokter & Rumah Sunat Modern
-          </span>
-          <span className="text-[11px] font-medium tracking-widest uppercase text-white/70 mt-0.5 drop-shadow-xs">
-            SIM Farmasi
-          </span>
-        </div>
-      </div>
-
-      {/* ───────────────────────────────────────────────────────────
           Main Frosted-Glass Login Card (Centered & Translucent)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-[560px] bg-gradient-to-b from-white/15 to-white/5 backdrop-blur-md rounded-[32px] sm:rounded-[40px] border border-white/25 shadow-[0_25px_60px_rgba(0,0,0,0.5)] p-6 sm:p-9 overflow-hidden">
+      <div className="relative z-10 w-full max-w-[520px] my-auto bg-gradient-to-b from-white/15 to-white/5 backdrop-blur-md rounded-[32px] sm:rounded-[40px] border border-white/25 shadow-[0_25px_60px_rgba(0,0,0,0.5)] p-6 sm:p-9 overflow-hidden">
         
         {/* Subtle Brand Logo Watermark Inside Card */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.08]">
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.07]">
           <img src="/logo.png" alt="watermark" className="w-80 h-80 object-contain filter invert brightness-200" />
         </div>
 
-        {/* Card Title */}
-        <h2 className="relative z-10 text-center text-white text-lg sm:text-xl font-light tracking-[0.25em] uppercase mb-6 drop-shadow-xs">
-          USER LOGIN
-        </h2>
+        {/* Brand Header with Clinic Logo & Typography (Inside Card) */}
+        <div className="relative z-10 flex items-center justify-center gap-3 sm:gap-3.5 mb-4 text-white select-none">
+          <img 
+            src="/logo-badge.png" 
+            alt="Logo Klinik ELMedika" 
+            className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 drop-shadow-lg rounded-full object-contain ring-2 ring-white/40 bg-white" 
+          />
+          <div className="flex flex-col">
+            <div className="font-extrabold text-xl sm:text-2xl tracking-tight leading-none text-white drop-shadow-md">
+              <span>Klinik </span>
+              <span className="text-white">EL</span>
+              <span className="text-[#ff4d4f]">Medika</span>
+            </div>
+            <span className="font-semibold text-[11px] sm:text-xs tracking-wider uppercase text-sky-200/90 mt-1.5 drop-shadow-xs">
+              Praktek Dokter & Rumah Sunat Modern
+            </span>
+            <span className="text-[10px] font-medium tracking-widest uppercase text-white/70 mt-0.5 drop-shadow-xs">
+              SIM Farmasi
+            </span>
+          </div>
+        </div>
+
+        {/* Divider with User Login Label */}
+        <div className="relative z-10 flex items-center justify-center my-3.5 select-none">
+          <div className="border-t border-white/20 w-12" />
+          <span className="px-3 text-[11px] text-white/70 font-light tracking-[0.25em] uppercase">
+            USER LOGIN
+          </span>
+          <div className="border-t border-white/20 w-12" />
+        </div>
 
         {/* Role Selector Pills */}
         <div className="relative z-10 flex items-center justify-center gap-2 sm:gap-3 mb-5 select-none">
