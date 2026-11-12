@@ -240,8 +240,14 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
       </div>
 
       {/* Hero Context Header */}
-      <div className="px-3 sm:px-6 lg:px-8 py-2.5 sm:py-5 pb-3 sm:pb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+      <div className="relative px-3 sm:px-6 lg:px-8 py-2.5 sm:py-5 pb-3 sm:pb-6 overflow-hidden">
+        {/* Subtle Ambient Watermark Artwork from Elnara Signboard */}
+        <div 
+          className="absolute right-0 top-0 bottom-0 w-72 sm:w-96 opacity-15 pointer-events-none bg-no-repeat bg-right bg-contain mix-blend-screen"
+          style={{ backgroundImage: 'url(/elnara-hero-bg.jpg)' }}
+        />
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div>
             <div className="text-[10px] uppercase font-bold tracking-wider text-white/70 mb-0.5 sm:hidden">
               {info.category}
