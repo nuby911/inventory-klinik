@@ -78,32 +78,32 @@ export default function LoginPage() {
     <div className="min-h-screen w-full flex flex-col justify-center items-center p-4 sm:p-6 relative select-none overflow-hidden bg-[#07172b]">
       
       {/* ───────────────────────────────────────────────────────────
-          Full Background Wallpaper: Rumah Sunat Elnara Signboard
+          Full Background Wallpaper: Rumah Sunat Elnara Signboard (2K Level & Centered)
           ─────────────────────────────────────────────────────────── */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-        {/* Real Illuminated Signboard Photo Background */}
+        {/* Real Illuminated Signboard 2K Wallpaper — Sharp, Level, and Centered */}
         <img 
           src="/elnara-hero-bg.jpg" 
           alt="Background Rumah Sunat Elnara" 
-          className="w-full h-full object-cover object-center filter brightness-[0.78] contrast-110"
+          className="w-full h-full object-cover object-center"
         />
 
-        {/* Semi-transparent Medical Navy Scrim (Allows the Signboard & Mascot to shine through while keeping text 100% readable) */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#061424]/80 via-[#0a233f]/75 to-[#091f36]/85 backdrop-blur-[1.5px]" />
+        {/* Soft Vignette Overlay to Enhance Contrast without Blurring */}
+        <div className="absolute inset-0 bg-radial from-transparent via-[#07172b]/35 to-[#07172b]/75" />
 
-        {/* Ambient Neon & Medical Glow Reflections */}
-        <div className="absolute top-1/4 -left-20 w-96 h-96 bg-[#155ea3]/30 rounded-full blur-3xl" />
+        {/* Ambient Subtle Glow */}
+        <div className="absolute top-1/4 -left-20 w-96 h-96 bg-[#155ea3]/25 rounded-full blur-3xl" />
         <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-amber-400/20 rounded-full blur-3xl" />
       </div>
 
       {/* ───────────────────────────────────────────────────────────
           Top Brand Header (Clinic Logo & Text)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 flex items-center justify-center gap-3.5 mb-6 sm:mb-8 text-white drop-shadow-lg">
+      <div className="relative z-10 flex items-center justify-center gap-3.5 mb-5 sm:mb-7 text-white drop-shadow-xl">
         <img 
           src="/logo-badge.png" 
           alt="Logo Klinik ELMedika" 
-          className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 drop-shadow-2xl rounded-full object-contain ring-2 ring-white/50 bg-white" 
+          className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 drop-shadow-2xl rounded-full object-contain ring-2 ring-white/60 bg-white" 
         />
         <div className="flex flex-col">
           <div className="font-extrabold text-2xl sm:text-3xl tracking-tight leading-none text-white drop-shadow-md">
@@ -111,10 +111,10 @@ export default function LoginPage() {
             <span className="text-white">EL</span>
             <span className="text-[#ff4d4f]">Medika</span>
           </div>
-          <span className="font-semibold text-xs sm:text-sm tracking-wider uppercase text-amber-200 mt-1.5 drop-shadow-xs">
+          <span className="font-semibold text-xs sm:text-sm tracking-wider uppercase text-amber-200 mt-1.5 drop-shadow-sm">
             Praktek Dokter & Rumah Sunat Modern
           </span>
-          <span className="text-[11px] font-medium tracking-widest uppercase text-white/80 mt-0.5">
+          <span className="text-[11px] font-medium tracking-widest uppercase text-white/85 mt-0.5">
             SIM Farmasi & E-Resep Terpadu
           </span>
         </div>
@@ -123,7 +123,7 @@ export default function LoginPage() {
       {/* ───────────────────────────────────────────────────────────
           Main Centered Glass/Navy Login Panel (Exact Original Layout)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-[580px] bg-gradient-to-b from-white/18 to-white/8 backdrop-blur-2xl rounded-[32px] sm:rounded-[40px] border border-white/30 shadow-[0_25px_60px_rgba(2,12,30,0.7)] p-6 sm:p-10 overflow-hidden">
+      <div className="relative z-10 w-full max-w-[540px] bg-[#07192f]/75 backdrop-blur-xl rounded-[32px] sm:rounded-[38px] border border-white/25 shadow-[0_25px_60px_rgba(2,12,30,0.85)] p-6 sm:p-9 overflow-hidden">
         
         {/* Subtle Brand Logo Watermark Inside Card */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.06]">
