@@ -83,23 +83,23 @@ export default function LoginPage() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Floating Frosted-Glass Login Card (Centered on Screen)
+          Floating Frosted-Glass Login Card (Centered & Translucent)
           Directly behind this card the background is blurred (backdrop-blur)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-[420px] my-auto bg-slate-950/50 backdrop-blur-2xl rounded-3xl border border-white/20 shadow-[0_25px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/10 p-7 sm:p-9 text-white">
+      <div className="relative z-10 w-full max-w-[420px] my-auto bg-black/20 backdrop-blur-md rounded-3xl border border-white/30 shadow-[0_20px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/20 p-7 sm:p-9 text-white">
           
           {/* Brand Header */}
           <div className="mb-6">
-            <h1 className="text-2xl font-black tracking-tight text-white leading-none">
+            <h1 className="text-2xl font-black tracking-tight text-white leading-none drop-shadow-sm">
               Klinik <span className="text-white">EL</span><span className="text-[#ff4d4f]">Medika</span>
             </h1>
-            <p className="text-xs text-slate-300 font-medium mt-1">
+            <p className="text-xs text-slate-200 font-medium mt-1 drop-shadow-xs">
               SIM Farmasi & E-Resep Terpadu
             </p>
           </div>
 
-          {/* Role Selector Tabs (Neutral Frosted Glass, No Color Clashing) */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/30 border border-white/15 mb-5 select-none">
+          {/* Role Selector Tabs (Transparent Frosted Glass) */}
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/20 border border-white/20 mb-5 select-none backdrop-blur-xs">
             {roles.map((r) => {
               const isSelected = selectedRole === r.id;
               return (
@@ -109,7 +109,7 @@ export default function LoginPage() {
                   onClick={() => handleRoleSelect(r)}
                   className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer text-center ${
                     isSelected
-                      ? 'bg-white/20 text-white shadow-sm border border-white/25'
+                      ? 'bg-white/25 text-white shadow-sm border border-white/30'
                       : 'text-white/70 hover:text-white hover:bg-white/10'
                   }`}
                 >
@@ -127,12 +127,12 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Form Inputs (48px Touch Ergonomics, WCAG Compliant Contrast) */}
+          {/* Form Inputs (Translucent Glass & 48px Ergonomics) */}
           <form onSubmit={handleSubmit} className="space-y-4">
             
             {/* Email Field */}
             <div>
-              <label className="block text-xs font-bold text-white/95 mb-1.5">
+              <label className="block text-xs font-bold text-white mb-1.5 drop-shadow-xs">
                 Email Pegawai
               </label>
               <input
@@ -142,20 +142,20 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@almedika.com"
-                className="w-full h-12 px-4 rounded-xl bg-white/15 border border-white/25 text-white placeholder:text-slate-300/60 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500/80 focus:border-white focus:bg-white/20 transition shadow-inner"
+                className="w-full h-12 px-4 rounded-xl bg-black/20 border border-white/25 text-white placeholder:text-white/50 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500/80 focus:border-white focus:bg-black/30 transition shadow-inner backdrop-blur-xs"
               />
             </div>
 
             {/* Password Field */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-bold text-white/95">
+                <label className="text-xs font-bold text-white drop-shadow-xs">
                   Kata Sandi
                 </label>
                 <button
                   type="button"
                   onClick={() => setForgotModalOpen(true)}
-                  className="text-[11px] font-semibold text-white/80 hover:text-white underline cursor-pointer"
+                  className="text-[11px] font-semibold text-white/90 hover:text-white underline cursor-pointer"
                 >
                   Lupa Sandi?
                 </button>
@@ -168,12 +168,12 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full h-12 pl-4 pr-11 rounded-xl bg-white/15 border border-white/25 text-white placeholder:text-slate-300/60 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500/80 focus:border-white focus:bg-white/20 transition font-mono tracking-wider shadow-inner"
+                  className="w-full h-12 pl-4 pr-11 rounded-xl bg-black/20 border border-white/25 text-white placeholder:text-white/50 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500/80 focus:border-white focus:bg-black/30 transition font-mono tracking-wider shadow-inner backdrop-blur-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/70 hover:text-white cursor-pointer p-1"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/80 hover:text-white cursor-pointer p-1"
                   title={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
                   aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
                 >
