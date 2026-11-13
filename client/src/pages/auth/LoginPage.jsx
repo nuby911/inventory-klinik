@@ -129,7 +129,7 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-6xl xl:max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-12 xl:gap-16 my-auto">
         
         {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge */}
-        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[520px] xl:max-w-[580px] flex items-center justify-center shrink-0 animate-astronaut-levitate">
+        <div className="relative w-full max-w-[330px] sm:max-w-[390px] lg:max-w-[520px] xl:max-w-[580px] flex items-center justify-center shrink-0 animate-astronaut-levitate">
           {/* Logo Badge: Clean, floating, illuminated */}
           <img 
             src="/elnara-badge-glow.png" 
