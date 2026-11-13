@@ -113,3 +113,15 @@ export function timeAgo(dateStr) {
 export function getCurrentLocalDateString() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 }
+
+/**
+ * Calculate difference in days until expiry date.
+ * Positive = remaining days, 0 or Negative = expired.
+ */
+export function getDaysUntilExpiry(expiredDate) {
+  if (!expiredDate) return null;
+  const exp = new Date(expiredDate);
+  const now = new Date();
+  return Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+}
+

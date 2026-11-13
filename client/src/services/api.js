@@ -6,8 +6,6 @@ function getAuthHeaders() {
     if (saved) {
       const user = JSON.parse(saved);
       return {
-        'x-user-role': user.role || '',
-        'x-user-id': String(user.id || ''),
         'Authorization': `Bearer ${user.token || ''}`
       };
     }

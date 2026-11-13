@@ -18,7 +18,17 @@ const server = http.createServer(app);
 
 // Security Headers (Defense-in-depth)
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      connectSrc: ["'self'", "ws:", "wss:"],
+      imgSrc: ["'self'", "data:"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"]
+    }
+  },
   crossOriginEmbedderPolicy: false
 }));
 app.disable('x-powered-by');
@@ -71,16 +81,17 @@ const io = new Server(server, {
 // Socket.io Handshake Token Authentication & Scoped Room Assignment
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      socket.user = decoded;
-      socket.join(`role:${decoded.role}`);
-    } catch {
-      // Allow connection but unassigned to sensitive role rooms
-    }
+  if (!token) {
+    return next(new Error('Autentikasi WebSocket gagal: token JWT diperlukan.'));
   }
-  next();
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    socket.user = decoded;
+    socket.join(`role:${decoded.role}`);
+    next();
+  } catch (err) {
+    next(new Error('Autentikasi WebSocket gagal: token tidak valid atau kedaluwarsa.'));
+  }
 });
 
 app.use(cors(corsOptions));

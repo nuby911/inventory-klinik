@@ -90,6 +90,14 @@ function addBatch(req, res) {
       return res.status(400).json({ success: false, message: 'Format tanggal kedaluwarsa tidak valid (gunakan format YYYY-MM-DD)' });
     }
 
+    const expTime = new Date(expired_date).getTime();
+    if (expTime <= Date.now()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tanggal kedaluwarsa batch harus berada di masa depan.'
+      });
+    }
+
     const med = db.prepare('SELECT * FROM medicines WHERE id = ?').get(medicine_id);
     if (!med) {
       return res.status(404).json({ success: false, message: 'Obat tidak ditemukan' });

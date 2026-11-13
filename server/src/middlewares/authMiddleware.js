@@ -4,7 +4,8 @@ const DEFAULT_SECRET = 'almedika_secure_clinical_jwt_secret_key_production_2026_
 const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_SECRET;
 
 if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET === DEFAULT_SECRET)) {
-  console.warn('\x1b[33m%s\x1b[0m', '⚠️  [SECURITY WARNING]: JWT_SECRET is not configured or using default fallback in production! Set a custom JWT_SECRET in production environment variables.');
+  console.error('[FATAL] JWT_SECRET tidak dikonfigurasi dengan aman di production! Server dihentikan.');
+  process.exit(1);
 }
 
 /**

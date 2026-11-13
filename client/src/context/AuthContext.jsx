@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { createContext, useState, useMemo } from 'react';
 import { api } from '../services/api';
-import { AuthContext } from './authContextDef';
-import { ROLES } from './roles';
+
+export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(() => {
@@ -51,16 +51,17 @@ export function AuthProvider({ children }) {
     window.history.replaceState(null, '', '/login');
   };
 
+  const contextValue = useMemo(() => ({
+    currentUser,
+    login,
+    logout,
+    loading,
+    error,
+    setError
+  }), [currentUser, loading, error, login, logout, setError]);
+
   return (
-    <AuthContext.Provider value={{ 
-      currentUser, 
-      login, 
-      logout, 
-      loading, 
-      error, 
-      setError, 
-      ROLES 
-    }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

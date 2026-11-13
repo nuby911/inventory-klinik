@@ -14,7 +14,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState('dokter@almedika.com');
   const [password, setPassword] = useState('password123');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [localError, setLocalError] = useState(null);
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
 
@@ -229,17 +228,8 @@ export default function LoginPage() {
               </button>
             </div>
 
-            {/* Auxiliary Row: Ingat Saya & Lupa Password */}
-            <div className="flex items-center justify-between text-xs text-slate-600 font-medium pt-0.5">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#0e2744] focus:ring-0 accent-[#0e2744] cursor-pointer"
-                />
-                <span>Ingat Saya</span>
-              </label>
+            {/* Auxiliary Row: Lupa Password */}
+            <div className="flex items-center justify-end text-xs text-slate-600 font-medium pt-0.5">
               <button
                 type="button"
                 onClick={() => setForgotModalOpen(true)}

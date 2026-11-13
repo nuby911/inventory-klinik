@@ -1,7 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { createContext, useEffect, useState, useMemo } from 'react';
 import { io } from 'socket.io-client';
-import { SocketContext } from './socketContextDef';
 import { useAuth } from './useAuth';
+
+export const SocketContext = createContext(null);
 import { formatTimeWIB } from '../utils/dateUtils';
 
 export function SocketProvider({ children }) {

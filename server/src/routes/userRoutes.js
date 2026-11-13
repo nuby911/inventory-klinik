@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 
-const { getUsers } = require('../controllers/patientController');
+const { getUsers } = require('../controllers/userController');
 const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
 
 // ─────────────────────────────────────────────

@@ -100,17 +100,26 @@ export default function ReportRecapView() {
       return;
     }
 
+    const sanitizeCSV = (val) => {
+      if (!val) return '-';
+      const str = String(val).trim();
+      if (/^[=+@\-]/.test(str)) {
+        return `'${str}`.replace(/"/g, '""');
+      }
+      return str.replace(/"/g, '""');
+    };
+
     const headers = ['No', 'Kode Resep', 'Tanggal & Waktu', 'No RM', 'Nama Pasien', 'Dokter', 'Jumlah R/', 'Daftar Obat', 'Status'];
     const rows = prescriptions.map((p, idx) => [
       idx + 1,
-      `"${p.prescription_code}"`,
-      `"${p.created_at}"`,
-      `"${p.medical_record_number || '-'}"`,
-      `"${p.patient_name || '-'}"`,
-      `"${p.doctor_name || '-'}"`,
+      `"${sanitizeCSV(p.prescription_code)}"`,
+      `"${sanitizeCSV(p.created_at)}"`,
+      `"${sanitizeCSV(p.medical_record_number)}"`,
+      `"${sanitizeCSV(p.patient_name)}"`,
+      `"${sanitizeCSV(p.doctor_name)}"`,
       p.item_count || 0,
-      `"${(p.medicines_summary || '-').replace(/"/g, '""')}"`,
-      `"${p.status}"`
+      `"${sanitizeCSV(p.medicines_summary)}"`,
+      `"${sanitizeCSV(p.status)}"`
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [

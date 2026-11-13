@@ -147,9 +147,7 @@ export default function PharmacyPortal({ activeSubTab }) {
     try {
       await api.dispensePrescription(selectedRx.id);
       setActionSuccess('Dispensing selesai. Stok obat berhasil dipotong.');
-      loadRxDetail(selectedRx.id);
-      loadPrescriptions();
-      loadStockAlerts();
+      // Socket.IO event handlers (prescription:dispensed, stock:updated) handle refresh automatically
       setTimeout(() => setActionSuccess(null), 4000);
     } catch (err) {
       setActionError(err.message || 'Gagal memproses dispensing');

@@ -147,9 +147,15 @@ function createPrescription(req, res) {
         const med = db.prepare('SELECT name, contraindications FROM medicines WHERE id = ?').get(item.medicine_id);
         if (med && med.contraindications) {
           const hasConflict = checkAllergyConflict(allergiesToCheck, med.contraindications);
-          if (hasConflict) {
-            warnings.push(`KONTRAINDIKASI: ${med.name} berisiko memicu alergi pasien (${allergiesToCheck})!`);
+          if (hasConflict && !req.body.clinical_override) {
+            return res.status(422).json({
+              success: false,
+              code: 'CLINICAL_CONTRAINDICATION_BLOCKED',
+              message: `Peringatan Keselamatan Pasien: Obat '${med.name}' kontraindikasi dengan riwayat alergi pasien (${allergiesToCheck}). Peresepan dibatalkan sistem. Sertakan 'clinical_override: true' dan 'override_justification' untuk lanjut.`,
+              contraindication: [`${med.name} vs ${allergiesToCheck}`]
+            });
           }
+          warnings.push(`KONTRAINDIKASI OVERRIDDEN: ${med.name} (${allergiesToCheck}) — Alasan: ${req.body.override_justification || 'tidak disebutkan'}`);
         }
       }
     }
@@ -265,9 +271,16 @@ function updatePrescriptionStatus(req, res) {
       return res.status(400).json({ success: false, message: 'Status tidak valid' });
     }
 
-    const currentRx = db.prepare('SELECT id, status FROM prescriptions WHERE id = ?').get(id);
+    const currentRx = db.prepare('SELECT id, doctor_id, status FROM prescriptions WHERE id = ?').get(id);
     if (!currentRx) {
       return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
+    }
+
+    if (req.user?.role === 'dokter' && currentRx.doctor_id !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses Ditolak: Anda hanya dapat membatalkan resep yang Anda tulis sendiri.'
+      });
     }
 
     // Terminal state locks
@@ -372,14 +385,30 @@ function getEtiketData(req, res) {
       WHERE pi.prescription_id = ?
     `).all(id);
 
+    // Refactored: single-query batch lookup (eliminates N+1)
+    const itemIds = items.map(i => i.item_id);
+    const placeholders = itemIds.map(() => '?').join(',');
+
+    const allDispensedBatches = itemIds.length > 0
+      ? db.prepare(`
+          SELECT pib.prescription_item_id, pib.batch_id, pib.quantity_dispensed_base,
+                 mb.batch_number, mb.expired_date, mb.rack_location
+          FROM prescription_item_batches pib
+          JOIN medicine_batches mb ON mb.id = pib.batch_id
+          WHERE pib.prescription_item_id IN (${placeholders})
+        `).all(...itemIds)
+      : [];
+
+    const batchesByItemId = {};
+    allDispensedBatches.forEach(b => {
+      if (!batchesByItemId[b.prescription_item_id]) batchesByItemId[b.prescription_item_id] = [];
+      batchesByItemId[b.prescription_item_id].push(b);
+    });
+
     const etiketItems = items.map(item => {
-      // Prioritize actual dispensed batch from BPOM audit table
-      let batchInfo = db.prepare(`
-        SELECT batch_number, expired_date 
-        FROM prescription_item_batches 
-        WHERE prescription_item_id = ? 
-        ORDER BY id ASC LIMIT 1
-      `).get(item.item_id);
+      // Prioritize actual dispensed batch from BPOM audit table (from pre-fetched map)
+      const dispensedBatches = batchesByItemId[item.item_id] || [];
+      let batchInfo = dispensedBatches.length > 0 ? dispensedBatches[0] : null;
 
       // Fallback to nearest active batch if not yet dispensed
       if (!batchInfo) {

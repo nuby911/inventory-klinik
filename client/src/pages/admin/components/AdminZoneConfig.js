@@ -1,3 +1,5 @@
+import { getDaysUntilExpiry } from '../../../utils/dateUtils';
+
 export const ZONES_CONFIG = [
   { id: 'ALL', name: 'Semua Zona', label: 'Semua Rak', desc: 'Seluruh kompartemen lemari obat', badgeBg: 'bg-slate-100 text-slate-800 border-slate-200' },
   { id: 'A', name: 'Zona A', label: 'Tablet & Kapsul', desc: 'Sediaan oral padat (Analgetik, Antipiretik)', badgeBg: 'bg-blue-100 text-blue-800 border-blue-200' },
@@ -59,10 +61,7 @@ export const ZONE_THEMES = {
 
 export function getExpiryStatus(dateStr) {
   if (!dateStr) return { label: 'Tanpa ED', shortLabel: 'No ED', color: 'bg-slate-100 text-slate-600 border-slate-200', isCritical: false, days: 999 };
-  const exp = new Date(dateStr);
-  const now = new Date();
-  const diffTime = exp.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const diffDays = getDaysUntilExpiry(dateStr);
   
   if (diffDays <= 0) {
     return { label: 'Kedaluwarsa (Expired)', shortLabel: 'Expired', color: 'bg-rose-100 text-rose-800 border-rose-300 font-bold', isCritical: true, days: diffDays };

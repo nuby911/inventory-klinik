@@ -58,21 +58,6 @@ async function login(req, res) {
       });
     }
 
-    // Determine titles & styling
-    let title = 'Staff Klinik';
-    let badgeColor = 'bg-blue-100 text-blue-800 border-blue-300';
-
-    if (user.role === 'dokter') {
-      title = 'Dokter Spesialis Rawat Jalan';
-      badgeColor = 'bg-emerald-100 text-emerald-800 border-emerald-300';
-    } else if (user.role === 'apoteker') {
-      title = 'Kepala Instalasi Farmasi';
-      badgeColor = 'bg-teal-100 text-teal-800 border-teal-300';
-    } else if (user.role === 'admin') {
-      title = 'Staff Logistik & Pengelolaan Stok';
-      badgeColor = 'bg-blue-100 text-blue-800 border-blue-300';
-    }
-
     // Generate cryptographically signed JWT token
     const token = jwt.sign(
       {
@@ -90,8 +75,6 @@ async function login(req, res) {
       name: user.name,
       email: user.email,
       role: user.role,
-      title,
-      badgeColor,
       token
     };
 

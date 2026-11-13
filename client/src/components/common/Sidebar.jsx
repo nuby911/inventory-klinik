@@ -23,6 +23,8 @@ export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, set
   const [queueStats, setQueueStats] = useState({ waiting: 0 });
 
   useEffect(() => {
+    if (currentUser?.role !== 'apoteker') return; // Guard: hanya apoteker perlu polling ini
+
     const fetchStats = async () => {
       try {
         const res = await api.getPrescriptions({ status: 'pending' });
@@ -51,7 +53,7 @@ export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, set
         socket.off('prescription:dispensed', fetchStats);
       }
     };
-  }, [socket]);
+  }, [currentUser?.role, socket]);
 
   const getNavSections = () => {
     const navSections = [
