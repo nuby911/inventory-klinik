@@ -86,7 +86,7 @@ export default function LoginPage() {
         />
 
         {/* Soft Ambient Vignette for visual depth */}
-        <div className="absolute inset-0 bg-black/25 pointer-events-none" />
+        <div className="absolute inset-0 bg-black/10 pointer-events-none" />
       </div>
 
       {/* ───────────────────────────────────────────────────────────
