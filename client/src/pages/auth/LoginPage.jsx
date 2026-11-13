@@ -74,27 +74,51 @@ export default function LoginPage() {
     <div className="min-h-dvh w-full relative flex items-center justify-center p-4 sm:p-6 lg:p-12 overflow-y-auto font-sans">
       
       {/* ───────────────────────────────────────────────────────────
-          Full-Screen Space, Stars, Planets & Clouds Background
+          Full-Screen Space, Stars, Planets & Animated Clouds Background
+          - Layer 1: Base Deep Space Sky with Stars & Planets
+          - Layer 2: Deep Back Clouds Layer (Slow Ambient Drift & 2.5D Parallax)
+          - Layer 3: Main Foreground Clouds Layer (Gentle Organic Breathing)
           ─────────────────────────────────────────────────────────── */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none">
+        {/* Starry Sky Base */}
         <img 
-          src="/space-bg.jpg" 
-          alt="Rumah Sunat Elnara Space Background" 
+          src="/space-sky.jpg" 
+          alt="Rumah Sunat Elnara Space Sky" 
           className="w-full h-full object-cover object-bottom"
         />
+
+        {/* Back Cloud Layer (Parallax Depth & Ambient Drift) */}
+        <div className="absolute -bottom-6 -left-[5%] w-[110%] h-[35vh] min-h-[220px] max-h-[380px] opacity-75 animate-clouds-back pointer-events-none">
+          <img 
+            src="/clouds-back.png" 
+            alt="Back Clouds" 
+            className="w-full h-full object-cover object-top"
+          />
+        </div>
+
+        {/* Front Cloud Layer (Main Fluffy Atmosphere with Soft Breathing Wave) */}
+        <div className="absolute -bottom-2 -left-[4%] w-[108%] h-[32vh] min-h-[200px] max-h-[350px] animate-clouds-front pointer-events-none">
+          <img 
+            src="/clouds-bottom.png" 
+            alt="Front Clouds" 
+            className="w-full h-full object-cover object-top drop-shadow-[0_-8px_20px_rgba(3,18,44,0.15)]"
+          />
+        </div>
       </div>
 
       {/* ───────────────────────────────────────────────────────────
           Desktop Flying Rocket:
           Emerging from bottom clouds between Logo and Card, pointing up-right.
-          Strictly below the logo with ZERO overlap, matching reference mockup.
+          Animated with Zero-Gravity Float, Engine Thruster Pulse, and Interactive Hover.
           ─────────────────────────────────────────────────────────── */}
-      <div className="hidden lg:block fixed -bottom-6 lg:-bottom-8 xl:-bottom-10 left-[28%] lg:left-[31%] xl:left-[34%] w-40 lg:w-48 xl:w-56 pointer-events-none select-none z-10">
-        <img 
-          src="/space-rocket.png" 
-          alt="Space Rocket" 
-          className="w-full h-auto drop-shadow-2xl"
-        />
+      <div className="hidden lg:block fixed -bottom-6 lg:-bottom-8 xl:-bottom-10 left-[28%] lg:left-[31%] xl:left-[34%] w-40 lg:w-48 xl:w-56 pointer-events-none select-none z-10 animate-rocket-desktop">
+        <div className="w-full h-full animate-engine-pulse transition-transform duration-300 hover:scale-105 pointer-events-auto cursor-pointer">
+          <img 
+            src="/space-rocket.png" 
+            alt="Space Rocket" 
+            className="w-full h-auto drop-shadow-2xl"
+          />
+        </div>
       </div>
 
       {/* ───────────────────────────────────────────────────────────
@@ -105,7 +129,7 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-6xl xl:max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-12 xl:gap-16 my-auto">
         
         {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge */}
-        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[520px] xl:max-w-[580px] flex items-center justify-center shrink-0">
+        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[520px] xl:max-w-[580px] flex items-center justify-center shrink-0 animate-astronaut-levitate">
           {/* Logo Badge: Clean, floating, illuminated */}
           <img 
             src="/elnara-badge-glow.png" 
@@ -118,11 +142,11 @@ export default function LoginPage() {
         <div className="relative w-full max-w-[440px] sm:max-w-[460px] bg-white/95 backdrop-blur-xl rounded-[28px] sm:rounded-[32px] p-7 sm:p-9 shadow-[0_25px_60px_rgba(3,18,44,0.45)] border border-white/60 text-slate-800">
           
           {/* Mobile Flying Rocket: Peeking out from the right shoulder of the card, pointing up-left */}
-          <div className="lg:hidden absolute -top-16 -right-2 sm:-top-20 sm:right-0 w-24 sm:w-28 -scale-x-100 rotate-[-15deg] pointer-events-none select-none z-20">
+          <div className="lg:hidden absolute -top-16 -right-2 sm:-top-20 sm:right-0 w-24 sm:w-28 pointer-events-none select-none z-20 animate-rocket-mobile">
             <img 
               src="/space-rocket.png" 
               alt="Space Rocket" 
-              className="w-full h-auto drop-shadow-lg"
+              className="w-full h-auto drop-shadow-lg animate-engine-pulse"
             />
           </div>
           

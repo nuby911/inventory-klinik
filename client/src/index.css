@@ -73,3 +73,124 @@
     display: none !important;
   }
 }
+
+/* ───────────────────────────────────────────────────────────
+   Rumah Sunat Elnara Space & Atmosphere Animations
+   Hardware-accelerated (60 FPS) with GPU transforms
+   ─────────────────────────────────────────────────────────── */
+
+/* 1. Desktop Rocket Zero-Gravity Floating */
+@keyframes rocket-float-desktop {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(6px, -12px, 0) rotate(-1.5deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+/* 2. Rocket Engine Fiery Thruster Pulse */
+@keyframes rocket-engine-pulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.45)) drop-shadow(0 0 25px rgba(234, 88, 12, 0.25));
+  }
+  50% {
+    filter: drop-shadow(0 0 22px rgba(249, 115, 22, 0.85)) drop-shadow(0 0 40px rgba(245, 158, 11, 0.45));
+  }
+}
+
+/* 3. Mobile Rocket Peeking Zero-Gravity Float */
+@keyframes rocket-float-mobile {
+  0% {
+    transform: scaleX(-1) rotate(-15deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scaleX(-1) rotate(-12deg) translate3d(-5px, -8px, 0);
+  }
+  100% {
+    transform: scaleX(-1) rotate(-15deg) translate3d(0, 0, 0);
+  }
+}
+
+/* 4. Clouds Ambient Horizontal Drift & Vertical Breathing */
+@keyframes cloud-drift-front {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, -6px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cloud-drift-back {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-24px, -10px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 5. Astronaut Logo Badge Subtle Space Levitation */
+@keyframes astronaut-levitate {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-rocket-desktop {
+  animation: rocket-float-desktop 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform;
+}
+
+.animate-engine-pulse {
+  animation: rocket-engine-pulse 2.2s ease-in-out infinite;
+  will-change: filter;
+}
+
+.animate-rocket-mobile {
+  animation: rocket-float-mobile 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform;
+}
+
+.animate-clouds-front {
+  animation: cloud-drift-front 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-clouds-back {
+  animation: cloud-drift-back 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-astronaut-levitate {
+  animation: astronaut-levitate 5s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Respect user accessibility motion settings */
+@media (prefers-reduced-motion: reduce) {
+  .animate-rocket-desktop,
+  .animate-engine-pulse,
+  .animate-rocket-mobile,
+  .animate-clouds-front,
+  .animate-clouds-back,
+  .animate-astronaut-levitate {
+    animation: none !important;
+  }
+}
