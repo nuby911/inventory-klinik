@@ -90,9 +90,9 @@ export default function LoginPage() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Main Frosted-Glass Login Card (Centered & Blurrier Frosted Glass)
+          Main Frosted-Glass Login Card (Centered & 30% More Frosted/Blurred)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-[520px] my-auto bg-slate-950/40 backdrop-blur-2xl rounded-[32px] sm:rounded-[40px] border border-white/30 shadow-[0_25px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/15 p-6 sm:p-9 overflow-hidden">
+      <div className="relative z-10 w-full max-w-[520px] my-auto bg-slate-950/55 backdrop-blur-3xl backdrop-blur-[54px] rounded-[32px] sm:rounded-[40px] border border-white/30 shadow-[0_25px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/15 p-6 sm:p-9 overflow-hidden">
         
         {/* Subtle Brand Logo Watermark Inside Card */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.07]">
