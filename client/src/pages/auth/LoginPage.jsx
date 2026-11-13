@@ -76,7 +76,7 @@ export default function LoginPage() {
     <div className="min-h-dvh w-full relative flex flex-col justify-center items-center p-4 sm:p-6 overflow-y-auto font-sans">
       
       {/* ───────────────────────────────────────────────────────────
-          Full-Screen Background Wallpaper (Level & Clean Signboard)
+          Full-Screen Background Wallpaper (Theme Blue Medical Studio)
           ─────────────────────────────────────────────────────────── */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none">
         <img 
@@ -85,14 +85,14 @@ export default function LoginPage() {
           className="w-full h-full object-cover object-center scale-105 sm:scale-110"
         />
 
-        {/* Soft Ambient Vignette for visual depth */}
-        <div className="absolute inset-0 bg-black/10 pointer-events-none" />
+        {/* Soft Medical Ambient Glow for depth */}
+        <div className="absolute inset-0 bg-[#091f36]/10 pointer-events-none" />
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Main Frosted-Glass Login Card (Centered & 30% More Frosted/Blurred)
+          Main Frosted-Glass Login Card (Centered & Frosted Deep Navy)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-[520px] my-auto bg-slate-950/55 backdrop-blur-3xl backdrop-blur-[54px] rounded-[32px] sm:rounded-[40px] border border-white/30 shadow-[0_25px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/15 p-6 sm:p-9 overflow-hidden">
+      <div className="relative z-10 w-full max-w-[520px] my-auto bg-[#091f36]/65 backdrop-blur-3xl backdrop-blur-[54px] rounded-[32px] sm:rounded-[40px] border border-white/30 shadow-[0_25px_60px_rgba(2,12,30,0.6)] ring-1 ring-white/15 p-6 sm:p-9 overflow-hidden">
         
         {/* Subtle Brand Logo Watermark Inside Card */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.07]">
