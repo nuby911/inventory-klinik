@@ -102,15 +102,15 @@ export default function LoginPage() {
           - Desktop (lg:): Two-column side-by-side (Logo Left, Form Right)
           - Mobile (< lg): Stacked vertically (Logo Top, Form Bottom)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-14 my-auto">
+      <div className="relative z-10 w-full max-w-6xl xl:max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-12 xl:gap-16 my-auto">
         
         {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge */}
-        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[460px] xl:max-w-[500px] flex items-center justify-center shrink-0">
+        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[520px] xl:max-w-[580px] flex items-center justify-center shrink-0">
           {/* Logo Badge: Clean, floating, illuminated */}
           <img 
             src="/elnara-badge-glow.png" 
             alt="Rumah Sunat Elnara - Sunat Tanpa Suntik" 
-            className="w-full h-auto drop-shadow-[0_0_50px_rgba(253,224,71,0.4)] select-none hover:scale-[1.02] transition-transform duration-300"
+            className="w-full h-auto drop-shadow-[0_0_50px_rgba(253,224,71,0.45)] select-none hover:scale-[1.02] transition-transform duration-300"
           />
         </div>
 
