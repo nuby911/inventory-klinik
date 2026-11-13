@@ -85,33 +85,46 @@ export default function LoginPage() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────
+          Desktop Flying Rocket:
+          Emerging from bottom clouds between Logo and Card, pointing up-right.
+          Strictly below the logo with ZERO overlap, matching reference mockup.
+          ─────────────────────────────────────────────────────────── */}
+      <div className="hidden lg:block fixed -bottom-6 lg:-bottom-8 xl:-bottom-10 left-[28%] lg:left-[31%] xl:left-[34%] w-40 lg:w-48 xl:w-56 pointer-events-none select-none z-10">
+        <img 
+          src="/space-rocket.png" 
+          alt="Space Rocket" 
+          className="w-full h-auto drop-shadow-2xl"
+        />
+      </div>
+
+      {/* ───────────────────────────────────────────────────────────
           Main Responsive Layout Container
           - Desktop (lg:): Two-column side-by-side (Logo Left, Form Right)
           - Mobile (< lg): Stacked vertically (Logo Top, Form Bottom)
           ─────────────────────────────────────────────────────────── */}
       <div className="relative z-10 w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-14 my-auto">
         
-        {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge & Flying Rocket */}
-        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[480px] xl:max-w-[520px] flex items-center justify-center shrink-0">
-          {/* Logo Badge */}
+        {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge */}
+        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[460px] xl:max-w-[500px] flex items-center justify-center shrink-0">
+          {/* Logo Badge: Clean, floating, illuminated */}
           <img 
             src="/elnara-badge-glow.png" 
             alt="Rumah Sunat Elnara - Sunat Tanpa Suntik" 
             className="w-full h-auto drop-shadow-[0_0_50px_rgba(253,224,71,0.4)] select-none hover:scale-[1.02] transition-transform duration-300"
           />
-
-          {/* Flying Rocket: positioned cleanly at bottom-right, pointing up-right, NOT overlapping text */}
-          <div className="absolute -bottom-6 -right-6 sm:-bottom-8 sm:-right-8 lg:-bottom-10 lg:-right-12 w-28 sm:w-36 lg:w-48 pointer-events-none select-none z-20">
-            <img 
-              src="/space-rocket.png" 
-              alt="Space Rocket" 
-              className="w-full h-auto drop-shadow-xl"
-            />
-          </div>
         </div>
 
         {/* Right Side (Desktop) / Bottom Side (Mobile): Clean White Floating Card */}
-        <div className="w-full max-w-[440px] sm:max-w-[460px] bg-white/95 backdrop-blur-xl rounded-[28px] sm:rounded-[32px] p-7 sm:p-9 shadow-[0_25px_60px_rgba(3,18,44,0.45)] border border-white/60 text-slate-800">
+        <div className="relative w-full max-w-[440px] sm:max-w-[460px] bg-white/95 backdrop-blur-xl rounded-[28px] sm:rounded-[32px] p-7 sm:p-9 shadow-[0_25px_60px_rgba(3,18,44,0.45)] border border-white/60 text-slate-800">
+          
+          {/* Mobile Flying Rocket: Peeking out from the right shoulder of the card, pointing up-left */}
+          <div className="lg:hidden absolute -top-16 -right-2 sm:-top-20 sm:right-0 w-24 sm:w-28 -scale-x-100 rotate-[-15deg] pointer-events-none select-none z-20">
+            <img 
+              src="/space-rocket.png" 
+              alt="Space Rocket" 
+              className="w-full h-auto drop-shadow-lg"
+            />
+          </div>
           
           {/* Card Header */}
           <div className="mb-5 sm:mb-6">
