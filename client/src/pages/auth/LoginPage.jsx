@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import { 
-  User, 
-  Lock, 
   Eye, 
   EyeOff, 
   AlertCircle,
@@ -73,186 +71,181 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh w-full relative flex flex-col justify-center items-center p-4 sm:p-6 overflow-y-auto font-sans">
+    <div className="min-h-dvh w-full relative flex items-center justify-center p-4 sm:p-6 lg:p-12 overflow-y-auto font-sans">
       
       {/* ───────────────────────────────────────────────────────────
-          Full-Screen Background Wallpaper (Theme Blue Medical Studio)
+          Full-Screen Space, Stars, Planets & Clouds Background
           ─────────────────────────────────────────────────────────── */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none">
         <img 
-          src="/elnara-bg.jpg" 
-          alt="Rumah Sunat Elnara Background" 
-          className="w-full h-full object-cover object-center scale-105 sm:scale-110"
+          src="/space-bg.jpg" 
+          alt="Rumah Sunat Elnara Space Background" 
+          className="w-full h-full object-cover object-bottom"
         />
-
-        {/* Soft Medical Ambient Glow for depth */}
-        <div className="absolute inset-0 bg-[#091f36]/10 pointer-events-none" />
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Main Frosted-Glass Login Card (Centered & Frosted Deep Navy)
+          Main Responsive Layout Container
+          - Desktop (lg:): Two-column side-by-side (Logo Left, Form Right)
+          - Mobile (< lg): Stacked vertically (Logo Top, Form Bottom)
           ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 w-full max-w-[520px] my-auto bg-[#091f36]/65 backdrop-blur-3xl backdrop-blur-[54px] rounded-[32px] sm:rounded-[40px] border border-white/30 shadow-[0_25px_60px_rgba(2,12,30,0.6)] ring-1 ring-white/15 p-6 sm:p-9 overflow-hidden">
+      <div className="relative z-10 w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-14 my-auto">
         
-        {/* Subtle Brand Logo Watermark Inside Card */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.07]">
-          <img src="/logo.png" alt="watermark" className="w-80 h-80 object-contain filter invert brightness-200" />
-        </div>
-
-        {/* Brand Header with Clinic Logo & Typography (Inside Card) */}
-        <div className="relative z-10 flex items-center justify-center gap-3 sm:gap-3.5 mb-4 text-white select-none">
+        {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge */}
+        <div className="w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[480px] xl:max-w-[520px] flex items-center justify-center shrink-0">
           <img 
-            src="/logo-badge.png" 
-            alt="Logo Klinik ELMedika" 
-            className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 drop-shadow-lg rounded-full object-contain ring-2 ring-white/40 bg-white" 
+            src="/elnara-badge-glow.png" 
+            alt="Rumah Sunat Elnara - Sunat Tanpa Suntik" 
+            className="w-full h-auto drop-shadow-[0_0_50px_rgba(253,224,71,0.4)] select-none hover:scale-[1.02] transition-transform duration-300"
           />
-          <div className="flex flex-col">
-            <div className="font-extrabold text-xl sm:text-2xl tracking-tight leading-none text-white drop-shadow-md">
-              <span>Klinik </span>
-              <span className="text-white">EL</span>
-              <span className="text-[#ff4d4f]">Medika</span>
-            </div>
-            <span className="font-semibold text-[11px] sm:text-xs tracking-wider uppercase text-sky-200/90 mt-1.5 drop-shadow-xs">
-              Praktek Dokter & Rumah Sunat Modern
-            </span>
-            <span className="text-[10px] font-medium tracking-widest uppercase text-white/70 mt-0.5 drop-shadow-xs">
-              SIM Farmasi
-            </span>
-          </div>
         </div>
 
-        {/* Divider with User Login Label */}
-        <div className="relative z-10 flex items-center justify-center my-3.5 select-none">
-          <div className="border-t border-white/20 w-12" />
-          <span className="px-3 text-[11px] text-white/70 font-light tracking-[0.25em] uppercase">
-            USER LOGIN
-          </span>
-          <div className="border-t border-white/20 w-12" />
-        </div>
-
-        {/* Role Selector Pills */}
-        <div className="relative z-10 flex items-center justify-center gap-2 sm:gap-3 mb-5 select-none">
-          {roles.map((r) => {
-            const isSelected = selectedRole === r.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => handleRoleSelect(r)}
-                className={`px-4 sm:px-6 py-2 rounded-full text-xs sm:text-sm font-bold tracking-wide transition-all duration-200 cursor-pointer ${
-                  isSelected
-                    ? 'bg-gradient-to-r from-[#155ea3] to-[#0f3d6b] text-white shadow-lg shadow-black/40 border border-white/40 ring-2 ring-white/30 scale-105'
-                    : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white border border-white/15 backdrop-blur-xs'
-                }`}
-              >
-                {r.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Error Notification */}
-        {(localError || error) && (
-          <div className="relative z-10 mb-4 px-4 py-2.5 bg-rose-500/90 text-white text-xs font-semibold rounded-xl shadow-md flex items-center gap-2 border border-rose-400">
-            <AlertCircle className="w-4 h-4 shrink-0 text-white" />
-            <span className="truncate">{localError || error}</span>
+        {/* Right Side (Desktop) / Bottom Side (Mobile): Clean White Floating Card */}
+        <div className="w-full max-w-[440px] sm:max-w-[460px] bg-white/95 backdrop-blur-xl rounded-[28px] sm:rounded-[32px] p-7 sm:p-9 shadow-[0_25px_60px_rgba(3,18,44,0.45)] border border-white/60 text-slate-800">
+          
+          {/* Card Header */}
+          <div className="mb-5 sm:mb-6">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0e2744] tracking-tight">
+              {/* Dynamic Header: "Selamat Datang" on desktop, "Masuk ke Akun Anda" on mobile */}
+              <span className="lg:hidden">Masuk ke Akun Anda</span>
+              <span className="hidden lg:inline">Selamat Datang</span>
+            </h1>
+            <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1">
+              Silakan login ke akun Anda
+            </p>
           </div>
-        )}
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="relative z-10 space-y-4 sm:space-y-4.5">
-          {/* Email Input */}
-          <div className="relative">
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-              <User className="w-5 h-5" />
+          {/* Quick Clinic Role Switcher */}
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/80 mb-5 select-none">
+            {roles.map((r) => {
+              const isSelected = selectedRole === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => handleRoleSelect(r)}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer text-center ${
+                    isSelected
+                      ? 'bg-[#0e2744] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Error Notification */}
+          {(localError || error) && (
+            <div className="mb-4 px-3.5 py-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-xl flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+              <span className="truncate">{localError || error}</span>
             </div>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Username atau Email"
-              className="w-full h-12 sm:h-13 pl-12 pr-4 rounded-full bg-white/95 text-slate-900 font-medium text-xs sm:text-sm border border-white/30 shadow-inner focus:outline-hidden focus:ring-2 focus:ring-[#155ea3] transition placeholder:text-slate-400"
-            />
-          </div>
+          )}
 
-          {/* Password Input */}
-          <div className="relative">
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-              <Lock className="w-5 h-5" />
-            </div>
-            <input
-              type={showPassword ? 'text' : 'password'}
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••••"
-              className="w-full h-12 sm:h-13 pl-12 pr-11 rounded-full bg-white/95 text-slate-900 font-medium text-xs sm:text-sm border border-white/30 shadow-inner focus:outline-hidden focus:ring-2 focus:ring-[#155ea3] transition font-mono tracking-wider placeholder:text-slate-400"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-              title={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {/* Auxiliary Links (Remember Me & Forgot Password) */}
-          <div className="flex items-center justify-between text-xs sm:text-sm text-white/95 px-3 py-1 font-medium">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            
+            {/* Username / Email Field */}
+            <div>
               <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-white/60 bg-white/20 text-[#155ea3] focus:ring-0 cursor-pointer accent-[#155ea3]"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Username / Email"
+                className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-[#0e2744]/20 focus:border-[#0e2744] transition shadow-xs"
               />
-              <span className="drop-shadow-xs">Remember Me</span>
-            </label>
-            <button
-              type="button"
-              onClick={() => setForgotModalOpen(true)}
-              className="text-white/90 hover:text-white hover:underline cursor-pointer drop-shadow-xs"
-            >
-              Lupa Sandi?
-            </button>
-          </div>
+            </div>
 
-          {/* Login Submit Button */}
-          <div className="flex justify-center pt-2">
+            {/* Password Field */}
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="w-full h-12 pl-4 pr-11 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-[#0e2744]/20 focus:border-[#0e2744] transition font-mono tracking-wider shadow-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                title={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+                aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+
+            {/* Auxiliary Row: Ingat Saya & Lupa Password */}
+            <div className="flex items-center justify-between text-xs text-slate-600 font-medium pt-0.5">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-[#0e2744] focus:ring-0 accent-[#0e2744] cursor-pointer"
+                />
+                <span>Ingat Saya</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setForgotModalOpen(true)}
+                className="text-xs font-semibold text-slate-600 hover:text-[#0e2744] hover:underline cursor-pointer"
+              >
+                Lupa Password?
+              </button>
+            </div>
+
+            {/* Primary Submit Button: MASUK */}
             <button
               type="submit"
               disabled={loading}
-              className="min-w-[180px] px-8 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-[#155ea3] to-[#0f3d6b] hover:from-[#ec1415] hover:to-[#c91011] text-white font-bold text-sm sm:text-base tracking-wider shadow-lg shadow-black/40 hover:shadow-rose-950/50 transition-all duration-200 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 border border-white/20"
+              className="w-full h-12 rounded-xl bg-[#0e2744] hover:bg-[#153a63] active:scale-[0.98] text-white font-bold text-sm tracking-widest uppercase shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 mt-2"
             >
               {loading ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Memproses...</span>
+                  <span>MEMPROSES...</span>
                 </>
               ) : (
-                <span>Masuk Sistem</span>
+                <span>MASUK</span>
               )}
             </button>
-          </div>
 
-        </form>
+            {/* Footer Sign-up / Contact Admin */}
+            <div className="text-center text-xs text-slate-500 font-medium pt-3">
+              <span>Belum punya akun? </span>
+              <button
+                type="button"
+                onClick={() => setForgotModalOpen(true)}
+                className="text-[#0e2744] font-bold hover:underline cursor-pointer"
+              >
+                Daftar sekarang
+              </button>
+            </div>
+
+          </form>
+
+        </div>
 
       </div>
 
       {/* ───────────────────────────────────────────────────────────
-          Reset Password Assistance Modal
+          Reset Password / Register Assistance Modal
           ─────────────────────────────────────────────────────────── */}
       {forgotModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 text-slate-800 text-xs space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2 text-[#155ea3] font-bold text-sm">
-                <HelpCircle className="w-5 h-5 text-[#155ea3]" />
-                <span>Bantuan Akses Sandi</span>
+              <div className="flex items-center gap-2 text-[#0e2744] font-bold text-sm">
+                <HelpCircle className="w-5 h-5 text-[#0e2744]" />
+                <span>Bantuan Akses Akun</span>
               </div>
               <button
                 type="button"
@@ -263,17 +256,17 @@ export default function LoginPage() {
               </button>
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Untuk alasan keamanan rekam medis dan data obat klinik, pengaturan ulang kata sandi dilakukan secara internal oleh <strong>IT Administrator Klinik ELMedika</strong>.
+              Pendaftaran akun baru dan pemulihan kata sandi SIM Farmasi dikelola secara terpusat oleh <strong>Administrator IT Klinik ELMedika & Rumah Sunat Elnara</strong>.
             </p>
             <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 font-medium space-y-1">
-              <div>Akun Demo Default:</div>
-              <div className="font-mono text-[11px] font-semibold text-blue-950">Password: password123</div>
+              <div>Kredensial Demo Tersedia:</div>
+              <div className="font-mono text-[11px] text-blue-950">Password Default: password123</div>
             </div>
             <div className="pt-2 text-right">
               <button
                 type="button"
                 onClick={() => setForgotModalOpen(false)}
-                className="px-4 py-1.5 bg-[#155ea3] hover:bg-[#0f3d6b] text-white font-semibold rounded-lg text-xs cursor-pointer"
+                className="px-4 py-1.5 bg-[#0e2744] hover:bg-[#153a63] text-white font-semibold rounded-lg text-xs cursor-pointer"
               >
                 Mengerti
               </button>
@@ -281,16 +274,6 @@ export default function LoginPage() {
           </div>
         </div>
       )}
-
-      {/* ───────────────────────────────────────────────────────────
-          Footer Info with Clinic Slogan
-          ─────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 mt-6 text-center text-xs text-white/80 font-medium space-y-1 select-none">
-        <p className="tracking-widest uppercase text-sky-200/90 text-[11px] drop-shadow-xs">
-          —— Nyaman, Modern, Profesional ——
-        </p>
-        <p className="drop-shadow-xs">© {new Date().getFullYear()} Klinik ELMedika · Rumah Sunat ELNARA · Bandar Lampung</p>
-      </div>
 
     </div>
   );
