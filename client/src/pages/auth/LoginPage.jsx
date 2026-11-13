@@ -91,13 +91,23 @@ export default function LoginPage() {
           ─────────────────────────────────────────────────────────── */}
       <div className="relative z-10 w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-8 lg:gap-14 my-auto">
         
-        {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge */}
-        <div className="w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[480px] xl:max-w-[520px] flex items-center justify-center shrink-0">
+        {/* Left Side (Desktop) / Top Side (Mobile): Illuminated Elnara Logo Badge & Flying Rocket */}
+        <div className="relative w-full max-w-[280px] sm:max-w-[340px] lg:max-w-[480px] xl:max-w-[520px] flex items-center justify-center shrink-0">
+          {/* Logo Badge */}
           <img 
             src="/elnara-badge-glow.png" 
             alt="Rumah Sunat Elnara - Sunat Tanpa Suntik" 
             className="w-full h-auto drop-shadow-[0_0_50px_rgba(253,224,71,0.4)] select-none hover:scale-[1.02] transition-transform duration-300"
           />
+
+          {/* Flying Rocket: positioned cleanly at bottom-right, pointing up-right, NOT overlapping text */}
+          <div className="absolute -bottom-6 -right-6 sm:-bottom-8 sm:-right-8 lg:-bottom-10 lg:-right-12 w-28 sm:w-36 lg:w-48 pointer-events-none select-none z-20">
+            <img 
+              src="/space-rocket.png" 
+              alt="Space Rocket" 
+              className="w-full h-auto drop-shadow-xl"
+            />
+          </div>
         </div>
 
         {/* Right Side (Desktop) / Bottom Side (Mobile): Clean White Floating Card */}
