@@ -71,7 +71,7 @@ const corsOptions = {
     return callback(new Error(`Akses ditolak oleh kebijakan CORS Klinik Almedika untuk origin: ${origin}`));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS']
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 };
 
 const io = new Server(server, {
