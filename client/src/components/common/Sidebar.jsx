@@ -11,6 +11,7 @@ import {
   Layers, 
   FileEdit, 
   BarChart3,
+  Users,
   LogOut 
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
@@ -135,6 +136,17 @@ export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, set
             id: 'logistics_overview', 
             label: 'Tata Letak Rak Fisik', 
             icon: Layers 
+          }
+        ]
+      });
+
+      navSections.push({
+        category: 'Manajemen Klinik',
+        items: [
+          { 
+            id: 'user_management', 
+            label: 'Kelola Staf & Akun', 
+            icon: Users 
           }
         ]
       });

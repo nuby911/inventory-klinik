@@ -42,7 +42,7 @@ const ROUTE_RULES = {
   admin: {
     name: 'Admin Logistik',
     defaultTab: 'dashboard',
-    subtabs: ['dashboard', 'reports', 'inventory_master', 'restock_batches', 'logistics_overview']
+    subtabs: ['dashboard', 'reports', 'inventory_master', 'restock_batches', 'logistics_overview', 'user_management']
   },
   dokter: {
     name: 'Dokter Spesialis',

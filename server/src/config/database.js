@@ -24,6 +24,9 @@ function initSchema() {
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
         role TEXT CHECK (role IN ('admin', 'dokter', 'apoteker')),
+        is_active INTEGER DEFAULT 1,
+        phone TEXT,
+        sip_number TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -168,6 +171,21 @@ function initSchema() {
 
   // Migrations for existing databases
   try {
+    // Users table migrations (is_active, phone, sip_number)
+    const userTableInfo = db.pragma('table_info(users)');
+    const userCols = userTableInfo.map(c => c.name);
+    if (!userCols.includes('is_active')) {
+      db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1');
+    }
+    if (!userCols.includes('phone')) {
+      db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
+    }
+    if (!userCols.includes('sip_number')) {
+      db.exec('ALTER TABLE users ADD COLUMN sip_number TEXT');
+    }
+    db.prepare("UPDATE users SET sip_number = 'SIP.446.1/089/DINKES/2024', phone = '0812-3456-7890' WHERE role = 'dokter' AND (sip_number IS NULL OR sip_number = '')").run();
+    db.prepare("UPDATE users SET sip_number = 'STRA.19940815/STRA-KEMKES/2023', phone = '0813-9876-5432' WHERE role = 'apoteker' AND (sip_number IS NULL OR sip_number = '')").run();
+
     const tableInfo = db.pragma('table_info(medicines)');
     const colNames = tableInfo.map(c => c.name);
     if (!colNames.includes('bpom_nie')) {

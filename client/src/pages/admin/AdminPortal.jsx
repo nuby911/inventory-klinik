@@ -5,6 +5,7 @@ import { generateBatchDefaults, generateMedCode } from './components/AdminZoneCo
 import MedicineCatalogTab from './components/MedicineCatalogTab';
 import RestockBatchesTab from './components/RestockBatchesTab';
 import RackLayoutTab from './components/RackLayoutTab';
+import UserManagementTab from './components/UserManagementTab';
 import AddMedicineModal from './components/AddMedicineModal';
 import RestockBatchModal from './components/RestockBatchModal';
 import RackDetailModal from './components/RackDetailModal';
@@ -236,6 +237,11 @@ export default function AdminPortal({ activeSubTab }) {
           openRestock={openRestock}
           setSelectedRackDetail={setSelectedRackDetail}
         />
+      )}
+
+      {/* SubTab 4: Kelola Staf & Akun Pengguna */}
+      {activeSubTab === 'user_management' && (
+        <UserManagementTab />
       )}
 
       {/* Restock Modal */}

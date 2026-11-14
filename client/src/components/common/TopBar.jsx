@@ -4,17 +4,20 @@ import {
   Bell, 
   Home, 
   Menu, 
+  KeyRound,
   LogOut
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
 import LiveClock from './LiveClock';
+import ChangePasswordModal from './ChangePasswordModal';
 
 export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }) {
   const { currentUser, logout } = useAuth();
   const { incomingAlert, setIncomingAlert } = useSocket();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   const roleShortcuts = {
     dokter: [
@@ -36,6 +39,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
       { id: 'inventory_master', label: 'Master Obat & Satuan', desc: 'Katalog obat & multi-satuan' },
       { id: 'restock_batches', label: 'Penerimaan Batch (Restock)', desc: 'Penerimaan stok batch obat masuk' },
       { id: 'logistics_overview', label: 'Tata Letak Rak', desc: 'Posisi rak penyimpanan fisik' },
+      { id: 'user_management', label: 'Kelola Staf & Akun', desc: 'Manajemen akun dokter, apoteker, dan admin' },
       { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekapitulasi logistik dan peresepan' }
     ]
   };
@@ -120,6 +124,12 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           title: 'Tata Letak Rak & Logistik',
           category: 'Logistik & Gudang',
           desc: 'Informasi menyeluruh posisi rak fisik instalasi farmasi klinik'
+        };
+      case 'user_management':
+        return {
+          title: 'Kelola Staf & Akun Pengguna',
+          category: 'Manajemen Klinik',
+          desc: 'Pembuatan akun dokter/apoteker baru, pengaturan status aktif, dan nomor izin praktik'
         };
 
       default:
@@ -229,6 +239,15 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           </div>
 
           <button 
+            onClick={() => setPasswordModalOpen(true)}
+            className="p-1.5 sm:px-2.5 sm:py-1 rounded-full bg-white/15 hover:bg-white/25 text-white transition cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+            title="Ubah Password Akun"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Password</span>
+          </button>
+
+          <button 
             onClick={logout}
             className="p-1.5 sm:px-3 sm:py-1 rounded-full bg-white/15 hover:bg-[#ec1415] text-white transition cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
             title="Keluar / Ganti Akun"
@@ -265,6 +284,12 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           <LiveClock />
         </div>
       </div>
+
+      {/* Self-service Change Password Modal */}
+      <ChangePasswordModal 
+        isOpen={passwordModalOpen} 
+        onClose={() => setPasswordModalOpen(false)} 
+      />
     </div>
   );
 }

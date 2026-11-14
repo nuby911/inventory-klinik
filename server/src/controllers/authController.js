@@ -25,7 +25,7 @@ async function login(req, res) {
 
     // Find user strictly by email
     const user = db.prepare(`
-      SELECT id, name, email, password_hash, role 
+      SELECT id, name, email, password_hash, role, is_active, phone, sip_number 
       FROM users 
       WHERE LOWER(email) = LOWER(?)
     `).get(trimmedEmail);
@@ -34,6 +34,14 @@ async function login(req, res) {
       return res.status(401).json({ 
         success: false, 
         message: 'Email atau password tidak valid.' 
+      });
+    }
+
+    // Check account status
+    if (user.is_active === 0) {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses Ditolak: Akun Anda telah dinonaktifkan oleh Administrator Klinik. Hubungi pihak manajemen untuk informasi lebih lanjut.'
       });
     }
 
@@ -75,6 +83,8 @@ async function login(req, res) {
       name: user.name,
       email: user.email,
       role: user.role,
+      phone: user.phone || '',
+      sip_number: user.sip_number || '',
       token
     };
 

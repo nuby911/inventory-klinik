@@ -106,7 +106,14 @@ export const api = {
   },
   getPatientById: (id) => request(`/patients/${id}`),
   createPatient: (payload) => request('/patients', { method: 'POST', body: JSON.stringify(payload) }),
+  // Users & Staff Management
   getUsers: () => request('/users'),
+  createUser: (payload) => request('/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (id, payload) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  toggleUserStatus: (id, is_active) => request(`/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
+  changePassword: (payload) => request('/users/change-password', { method: 'POST', body: JSON.stringify(payload) }),
+  
+  // Auth
   login: async (credentials) => {
     return await request('/auth/login', {
       method: 'POST',

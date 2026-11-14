@@ -1,8 +1,18 @@
-const { db } = require('../config/database');
+const db = require('../config/database');
+const bcrypt = require('bcryptjs');
 
+/**
+ * List all users (Admin only)
+ */
 function getUsers(req, res) {
   try {
-    const users = db.prepare('SELECT id, name, email, role, created_at FROM users ORDER BY id ASC').all();
+    const users = db.prepare(`
+      SELECT id, name, email, role, 
+             COALESCE(is_active, 1) AS is_active, 
+             phone, sip_number, created_at 
+      FROM users 
+      ORDER BY is_active DESC, role ASC, name ASC
+    `).all();
     res.json({ success: true, data: users });
   } catch (error) {
     console.error('getUsers error:', error);
@@ -10,4 +20,230 @@ function getUsers(req, res) {
   }
 }
 
-module.exports = { getUsers };
+/**
+ * Create a new user (Admin only)
+ */
+async function createUser(req, res) {
+  try {
+    const { name, email, password, role, phone, sip_number } = req.body;
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi.' });
+    }
+
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Alamat email tidak valid.' });
+    }
+
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password minimal 6 karakter.' });
+    }
+
+    const validRoles = ['admin', 'dokter', 'apoteker'];
+    if (!role || !validRoles.includes(role)) {
+      return res.status(400).json({ success: false, message: 'Role harus salah satu dari: admin, dokter, apoteker.' });
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+
+    // Check duplicate email
+    const existing = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(trimmedEmail);
+    if (existing) {
+      return res.status(400).json({ success: false, message: `Email '${trimmedEmail}' sudah terdaftar.` });
+    }
+
+    const password_hash = await bcrypt.hash(password, 10);
+
+    const result = db.prepare(`
+      INSERT INTO users (name, email, password_hash, role, is_active, phone, sip_number)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+    `).run(
+      name.trim(),
+      trimmedEmail,
+      password_hash,
+      role,
+      phone ? phone.trim() : null,
+      sip_number ? sip_number.trim() : null
+    );
+
+    const newUser = db.prepare(`
+      SELECT id, name, email, role, is_active, phone, sip_number, created_at 
+      FROM users WHERE id = ?
+    `).get(result.lastInsertRowid);
+
+    res.status(201).json({
+      success: true,
+      message: `Akun staf '${newUser.name}' (${newUser.role}) berhasil dibuat.`,
+      data: newUser
+    });
+  } catch (error) {
+    console.error('createUser error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * Update an existing user (Admin only)
+ */
+async function updateUser(req, res) {
+  try {
+    const { id } = req.params;
+    const { name, email, password, role, phone, sip_number } = req.body;
+
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+    }
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi.' });
+    }
+
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Alamat email tidak valid.' });
+    }
+
+    const validRoles = ['admin', 'dokter', 'apoteker'];
+    if (!role || !validRoles.includes(role)) {
+      return res.status(400).json({ success: false, message: 'Role harus salah satu dari: admin, dokter, apoteker.' });
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+
+    // Check duplicate email if changed
+    const duplicate = db.prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?').get(trimmedEmail, id);
+    if (duplicate) {
+      return res.status(400).json({ success: false, message: `Email '${trimmedEmail}' sudah digunakan pengguna lain.` });
+    }
+
+    // Update password if provided
+    let password_hash = user.password_hash;
+    if (password && typeof password === 'string' && password.trim()) {
+      if (password.length < 6) {
+        return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
+      }
+      password_hash = await bcrypt.hash(password, 10);
+    }
+
+    db.prepare(`
+      UPDATE users 
+      SET name = ?, email = ?, password_hash = ?, role = ?, phone = ?, sip_number = ?
+      WHERE id = ?
+    `).run(
+      name.trim(),
+      trimmedEmail,
+      password_hash,
+      role,
+      phone ? phone.trim() : null,
+      sip_number ? sip_number.trim() : null,
+      id
+    );
+
+    const updatedUser = db.prepare(`
+      SELECT id, name, email, role, is_active, phone, sip_number, created_at 
+      FROM users WHERE id = ?
+    `).get(id);
+
+    res.json({
+      success: true,
+      message: `Data akun '${updatedUser.name}' berhasil diperbarui.`,
+      data: updatedUser
+    });
+  } catch (error) {
+    console.error('updateUser error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * Toggle user active/suspend status (Admin only)
+ */
+function toggleUserStatus(req, res) {
+  try {
+    const { id } = req.params;
+    const { is_active } = req.body;
+
+    const user = db.prepare('SELECT id, name, role, is_active FROM users WHERE id = ?').get(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+    }
+
+    // Safeguard: cannot deactivate self
+    if (Number(id) === req.user?.id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Aksi Dibatalkan: Anda tidak dapat menonaktifkan akun Anda sendiri saat sedang aktif login.'
+      });
+    }
+
+    // Safeguard: cannot deactivate the last active admin
+    if (user.role === 'admin' && (is_active === 0 || is_active === false)) {
+      const remainingAdmins = db.prepare('SELECT COUNT(*) as count FROM users WHERE role = "admin" AND is_active = 1 AND id != ?').get(id);
+      if (remainingAdmins.count === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Aksi Dibatalkan: Ini adalah satu-satunya akun Administrator yang aktif dalam sistem.'
+        });
+      }
+    }
+
+    const nextStatus = is_active ? 1 : 0;
+    db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(nextStatus, id);
+
+    res.json({
+      success: true,
+      message: `Akun '${user.name}' berhasil ${nextStatus === 1 ? 'diaktifkan kembali' : 'dinonaktifkan (akses dicabut)'}.`,
+      data: { id: Number(id), is_active: nextStatus }
+    });
+  } catch (error) {
+    console.error('toggleUserStatus error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * Change own password (Self-service, any authenticated role)
+ */
+async function changePassword(req, res) {
+  try {
+    const userId = req.user?.id;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ success: false, message: 'Password saat ini dan password baru wajib diisi.' });
+    }
+
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
+    }
+
+    const user = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!isMatch) {
+      return res.status(400).json({ success: false, message: 'Password saat ini tidak sesuai.' });
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newHash, userId);
+
+    res.json({
+      success: true,
+      message: 'Password akun Anda berhasil diperbarui.'
+    });
+  } catch (error) {
+    console.error('changePassword error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+module.exports = {
+  getUsers,
+  createUser,
+  updateUser,
+  toggleUserStatus,
+  changePassword
+};
