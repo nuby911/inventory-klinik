@@ -111,20 +111,7 @@ function initSchema() {
         notes TEXT
     );
 
-    -- 8. Table Stock Adjustments & Returns (Supports both deficit deductions & physical opname surplus)
-    CREATE TABLE IF NOT EXISTS stock_adjustments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        adjustment_code TEXT UNIQUE,
-        batch_id INTEGER REFERENCES medicine_batches(id) ON DELETE CASCADE,
-        user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
-        adjustment_type TEXT CHECK (adjustment_type IN ('retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment', 'stock_opname_surplus')),
-        quantity_base_unit INTEGER NOT NULL CHECK (quantity_base_unit > 0),
-        reason TEXT NOT NULL,
-        distributor TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-
-    -- 9. Table Prescription Item Batches (BPOM Drug Recall & Batch Traceability)
+    -- 8. Table Prescription Item Batches (BPOM Drug Recall & Batch Traceability)
     CREATE TABLE IF NOT EXISTS prescription_item_batches (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         prescription_item_id INTEGER NOT NULL REFERENCES prescription_items(id) ON DELETE CASCADE,
@@ -147,8 +134,6 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_prescription_items_med ON prescription_items(medicine_id);
     CREATE INDEX IF NOT EXISTS idx_prescription_item_batches_item ON prescription_item_batches(prescription_item_id);
     CREATE INDEX IF NOT EXISTS idx_prescription_item_batches_batch ON prescription_item_batches(batch_id);
-    CREATE INDEX IF NOT EXISTS idx_adjustments_batch ON stock_adjustments(batch_id);
-    CREATE INDEX IF NOT EXISTS idx_adjustments_type ON stock_adjustments(adjustment_type);
     CREATE INDEX IF NOT EXISTS idx_medicines_cat_name ON medicines(category, name);
 
     -- 10. Database View: v_medicine_sellable_stock (Separates active sellable non-expired stock from expired quarantine)
@@ -200,6 +185,9 @@ function initSchema() {
     if (!rxCols.includes('cancelled_at')) {
       db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_at DATETIME');
     }
+    if (!rxCols.includes('prescription_type')) {
+      db.exec("ALTER TABLE prescriptions ADD COLUMN prescription_type TEXT DEFAULT 'standard'");
+    }
 
     const tableInfo = db.pragma('table_info(medicines)');
     const colNames = tableInfo.map(c => c.name);
@@ -213,32 +201,11 @@ function initSchema() {
     // Populate missing barcodes and BPOM NIEs for sample catalog
     db.prepare("UPDATE medicines SET bpom_nie = 'DKL1904414810H1', barcode = '08999999008013' WHERE code = 'MED-DEX-05' AND (bpom_nie IS NULL OR barcode IS NULL)").run();
 
-    // Migrate stock_adjustments constraint to include stock_opname_surplus if needed
-    const adjTable = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='stock_adjustments'").get();
-    if (adjTable && !adjTable.sql.includes('stock_opname_surplus')) {
-      db.pragma('foreign_keys = OFF');
-      db.exec(`
-        BEGIN TRANSACTION;
-        CREATE TABLE stock_adjustments_new (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            adjustment_code TEXT UNIQUE,
-            batch_id INTEGER REFERENCES medicine_batches(id) ON DELETE CASCADE,
-            user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
-            adjustment_type TEXT CHECK (adjustment_type IN ('retur_supplier', 'damaged', 'expired_disposal', 'stock_opname_adjustment', 'stock_opname_surplus')),
-            quantity_base_unit INTEGER NOT NULL CHECK (quantity_base_unit > 0),
-            reason TEXT NOT NULL,
-            distributor TEXT,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        );
-        INSERT INTO stock_adjustments_new SELECT * FROM stock_adjustments;
-        DROP TABLE stock_adjustments;
-        ALTER TABLE stock_adjustments_new RENAME TO stock_adjustments;
-        CREATE INDEX IF NOT EXISTS idx_adjustments_batch ON stock_adjustments(batch_id);
-        CREATE INDEX IF NOT EXISTS idx_adjustments_type ON stock_adjustments(adjustment_type);
-        COMMIT;
-      `);
-      db.pragma('foreign_keys = ON');
-    }
+    // Drop internal adjustments table as requested (internal clinic use only)
+    db.exec(`
+      DROP TABLE IF EXISTS stock_adjustments;
+      DROP TABLE IF EXISTS stock_adjustments_new;
+    `);
   } catch (e) {
     console.error('Migration error:', e);
   }

@@ -190,6 +190,14 @@ function toggleUserStatus(req, res) {
     const nextStatus = is_active ? 1 : 0;
     db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(nextStatus, id);
 
+    // Security Hardening: Immediately disconnect active WebSocket sessions if user is deactivated
+    if (nextStatus === 0) {
+      const io = req.app.get('io');
+      if (io && typeof io.in === 'function') {
+        io.in(`user:${id}`).disconnectSockets(true);
+      }
+    }
+
     res.json({
       success: true,
       message: `Akun '${user.name}' berhasil ${nextStatus === 1 ? 'diaktifkan kembali' : 'dinonaktifkan (akses dicabut)'}.`,

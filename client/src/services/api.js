@@ -79,6 +79,7 @@ export const api = {
   getMedicineById: (id) => request(`/medicines/${id}`),
   getMedicineKpis: () => request('/medicines/kpis'),
   createMedicine: (payload) => request('/medicines', { method: 'POST', body: JSON.stringify(payload) }),
+  updateMedicine: (id, payload) => request(`/medicines/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
 
   // Batches
   getBatches: (params = {}) => {
@@ -87,14 +88,6 @@ export const api = {
   },
   getExpiringBatches: (days = 60) => request(`/batches/expiring?days=${days}`),
   addBatch: (payload) => request('/batches', { method: 'POST', body: JSON.stringify(payload) }),
-
-  // Adjustments & Returns
-  getAdjustments: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/adjustments${query ? `?${query}` : ''}`);
-  },
-  getAdjustmentKpis: () => request('/adjustments/kpis'),
-  createAdjustment: (payload) => request('/adjustments', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Reports
   getRecapReport: (params = {}) => {

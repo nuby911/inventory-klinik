@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, ListOrdered, Pill, AlertTriangle } from 'lucide-react';
+import { Clock, ListOrdered, Pill, AlertTriangle, Plus, ShoppingBag, AlertCircle, Printer } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
 import EtiketModal from '../../components/pharmacy/EtiketModal';
 import CancelPrescriptionModal from '../../components/common/CancelPrescriptionModal';
+import OtcPrescriptionView from '../../components/pharmacy/OtcPrescriptionView';
 import { formatTimeWIB, formatDateTimeWIB, timeAgo } from '../../utils/dateUtils';
 
-export default function PharmacyPortal({ activeSubTab }) {
+export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
   const { socket } = useSocket();
 
   // Queue state
@@ -172,6 +173,17 @@ export default function PharmacyPortal({ activeSubTab }) {
     }
   };
 
+  const handleOpenEtiketForRx = async (rx) => {
+    try {
+      const res = await api.getEtiketData(rx.id);
+      setSelectedRx(rx);
+      setEtiketData(res.data);
+      setEtiketOpen(true);
+    } catch (err) {
+      setActionError('Gagal memuat etiket: ' + err.message);
+    }
+  };
+
   const filteredStockMeds = lowStockMeds.filter(m => {
     const matchesSearch = stockSearchQuery.trim() === '' || 
       m.name.toLowerCase().includes(stockSearchQuery.toLowerCase()) ||
@@ -184,6 +196,7 @@ export default function PharmacyPortal({ activeSubTab }) {
   const waitingCount = prescriptions.filter(p => p.status === 'pending').length;
   const preparingCount = prescriptions.filter(p => p.status === 'preparing').length;
   const completedCount = prescriptions.filter(p => p.status === 'completed').length;
+  const citoPendingCount = prescriptions.filter(p => Boolean(p.is_cito) && (p.status === 'pending' || p.status === 'preparing')).length;
 
   const filteredQueue = prescriptions.filter(p => {
     if (filterStatus === 'all') return true;
@@ -211,6 +224,44 @@ export default function PharmacyPortal({ activeSubTab }) {
       {/* SubTab 1: Antrean & Penyiapan Resep */}
       {activeSubTab === 'queue_dispensing' && (
         <div className="space-y-4">
+          {/* Quick OTC Prescription Action Banner */}
+          <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#155ea3] border border-blue-100 flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-xs sm:text-sm text-slate-900">
+                  Pelayanan Pembeli Obat Bebas / Resep Apotek
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Layani pembeli obat langsung di apotek tanpa periksa dokter dengan integrasi FEFO otomatis.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab?.('otc_prescription')}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#155ea3] hover:bg-[#0f3d6b] text-white text-xs font-bold rounded-lg shadow-xs transition cursor-pointer active:scale-98 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Layani Pembeli Obat (OTC)</span>
+            </button>
+          </div>
+
+          {/* CITO Emergency Warning Banner */}
+          {citoPendingCount > 0 && (
+            <div className="p-3 bg-rose-600 text-white rounded-xl shadow-xs flex items-center justify-between text-xs font-bold animate-pulse">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>EMERGENSI CITO: Terdapat {citoPendingCount} resep gawat darurat yang diprioritaskan di posisi teratas!</span>
+              </div>
+              <span className="bg-white text-rose-700 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider">
+                Prioritas Utama
+              </span>
+            </div>
+          )}
+
           {/* Quick Counters Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="bg-white p-3 rounded-lg border border-slate-200">
@@ -325,11 +376,24 @@ export default function PharmacyPortal({ activeSubTab }) {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-mono font-bold text-slate-900">{rx.prescription_code}</span>
+                            {Boolean(rx.is_cito) && (
+                              <span className="px-1.5 py-0.2 bg-rose-600 text-white font-extrabold text-[10px] rounded flex items-center gap-1 shadow-2xs animate-pulse">
+                                <AlertCircle className="w-2.5 h-2.5" />
+                                CITO
+                              </span>
+                            )}
+                            {(rx.prescription_code?.startsWith('APT-') || rx.prescription_type === 'otc' || rx.doctor_role === 'apoteker') && (
+                              <span className="px-1.5 py-0.2 bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold rounded">
+                                Apotek / OTC
+                              </span>
+                            )}
                           </div>
                           <div className="font-semibold text-slate-800 mt-0.5">{rx.patient_name}</div>
-                          <div className="text-[11px] text-slate-500">{rx.medical_record_number} • {rx.doctor_name}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {rx.medical_record_number} • {(rx.prescription_code?.startsWith('APT-') || rx.prescription_type === 'otc' || rx.doctor_role === 'apoteker') ? `Apoteker: ${rx.doctor_name}` : `Dokter: ${rx.doctor_name}`}
+                          </div>
                         </div>
 
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
@@ -377,14 +441,20 @@ export default function PharmacyPortal({ activeSubTab }) {
                 <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-3.5 text-xs">
                   <div className="flex items-start justify-between border-b border-slate-200 pb-2.5">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm text-slate-900">{selectedRx.patient_name}</span>
                         <span className="font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                           {selectedRx.medical_record_number}
                         </span>
+                        {Boolean(selectedRx.is_cito) && (
+                          <span className="px-2 py-0.5 bg-rose-600 text-white font-extrabold text-[10px] rounded flex items-center gap-1 shadow-2xs">
+                            <AlertCircle className="w-3 h-3" />
+                            PRIORITAS CITO (EMERGENSI)
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
-                        No. Resep: <span className="font-mono">{selectedRx.prescription_code}</span> • Dokter: {selectedRx.doctor_name}
+                        No. Resep: <span className="font-mono">{selectedRx.prescription_code}</span> • {(selectedRx.prescription_code?.startsWith('APT-') || selectedRx.prescription_type === 'otc' || selectedRx.doctor_role === 'apoteker') ? 'Apoteker' : 'Dokter'}: {selectedRx.doctor_name}
                       </div>
                     </div>
 
@@ -564,6 +634,11 @@ export default function PharmacyPortal({ activeSubTab }) {
         </div>
       )}
 
+      {/* SubTab: Penjualan Bebas & Resep Apotek (OTC) */}
+      {activeSubTab === 'otc_prescription' && (
+        <OtcPrescriptionView onNavigateToQueue={() => setActiveSubTab?.('queue_dispensing')} />
+      )}
+
       {/* SubTab 2: Peringatan Stok Obat */}
       {(activeSubTab === 'stock_monitoring' || activeSubTab === 'expiry_monitoring') && (
         <div className="space-y-4">
@@ -696,7 +771,14 @@ export default function PharmacyPortal({ activeSubTab }) {
             {completedPrescriptions.map(rx => (
               <div key={rx.id} className="py-3 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-xs text-slate-900">{rx.prescription_code}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-bold text-xs text-slate-900">{rx.prescription_code}</span>
+                    {(rx.prescription_code?.startsWith('APT-') || rx.prescription_type === 'otc' || rx.doctor_role === 'apoteker') && (
+                      <span className="px-1.5 py-0.2 bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-bold rounded">
+                        Apotek / OTC
+                      </span>
+                    )}
+                  </div>
                   <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 rounded font-semibold text-[10px] border border-emerald-200">
                     Diserahkan
                   </span>
@@ -705,7 +787,7 @@ export default function PharmacyPortal({ activeSubTab }) {
                   {rx.patient_name} <span className="font-mono text-slate-400 font-normal">({rx.medical_record_number})</span>
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                  <span>{rx.doctor_name}</span>
+                  <span>{(rx.prescription_code?.startsWith('APT-') || rx.prescription_type === 'otc' || rx.doctor_role === 'apoteker') ? `Apoteker: ${rx.doctor_name}` : rx.doctor_name}</span>
                   <div className="flex items-center gap-1 font-mono text-[10px] text-slate-600 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">
                     <Clock className="w-3 h-3 text-emerald-600" />
                     <span>{formatDateTimeWIB(rx.created_at)}</span>
@@ -722,22 +804,46 @@ export default function PharmacyPortal({ activeSubTab }) {
                 <tr>
                   <th className="py-2.5 px-3">No. Resep</th>
                   <th className="py-2.5 px-3">Pasien & No. RM</th>
-                  <th className="py-2.5 px-3">Dokter Pengirim</th>
+                  <th className="py-2.5 px-3">Penulis Resep / Asal</th>
                   <th className="py-2.5 px-3">Waktu Resep Masuk</th>
                   <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {completedPrescriptions.map(rx => (
                   <tr key={rx.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{rx.prescription_code}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                      <div className="flex items-center gap-1.5">
+                        <span>{rx.prescription_code}</span>
+                        {(rx.prescription_code?.startsWith('APT-') || rx.prescription_type === 'otc' || rx.doctor_role === 'apoteker') && (
+                          <span className="px-1.5 py-0.2 bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-bold rounded">
+                            OTC
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3">{rx.patient_name} ({rx.medical_record_number})</td>
-                    <td className="py-2.5 px-3">{rx.doctor_name}</td>
+                    <td className="py-2.5 px-3">
+                      {(rx.prescription_code?.startsWith('APT-') || rx.prescription_type === 'otc' || rx.doctor_role === 'apoteker')
+                        ? <span className="font-semibold text-purple-900">Apoteker: {rx.doctor_name}</span>
+                        : `dr. ${rx.doctor_name.replace(/^dr\.?\s*/i, '')}`}
+                    </td>
                     <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{formatDateTimeWIB(rx.created_at)}</td>
                     <td className="py-2.5 px-3">
                       <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 rounded font-semibold text-[10px] border border-emerald-200">
                         Diserahkan
                       </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEtiketForRx(rx)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded text-xs font-semibold cursor-pointer transition shadow-2xs"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Cetak Etiket</span>
+                      </button>
                     </td>
                   </tr>
                 ))}

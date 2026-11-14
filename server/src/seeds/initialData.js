@@ -45,11 +45,6 @@ function seedDatabase() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  const insertAdjustment = db.prepare(`
-    INSERT INTO stock_adjustments (adjustment_code, batch_id, user_id, adjustment_type, quantity_base_unit, reason, distributor, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
   const runSeed = db.transaction(() => {
     // 1. Users with standard bcrypt password hashes
     const defaultHash = bcrypt.hashSync('password123', 10);
@@ -141,11 +136,6 @@ function seedDatabase() {
     const rx3Time = new Date(now.getTime() - 45 * 60000).toISOString();
     const rx3 = insertPrescription.run('ER-2026-0022', p3, u1, 'completed', 0, 'Batuk berdahak anak 8 th', rx3Time).lastInsertRowid;
     insertPrescriptionItem.run(rx3, m6, 'Botol', 1, 1, '3 x 1/2 Sendok Takar Sesudah Makan', 0, null, 'Simpan di suhu ruang terlindung cahaya');
-
-    // 5. Initial Adjustments & Audit Trail (Matching Stitch Screen 4)
-    insertAdjustment.run('ADJ-2026-0038', b2_1, u2, 'retur_supplier', 50, 'Cacat blister pabrik dan mendekati ED < 60 hari', 'Enseval Putera Megatrading', new Date(now.getTime() - 2 * 3600000).toISOString());
-    insertAdjustment.run('ADJ-2026-0037', b6_1, u2, 'damaged', 2, 'Botol pecah saat pemindahan rak C-03', 'Tempo Scan Pacific', new Date(now.getTime() - 8 * 3600000).toISOString());
-    insertAdjustment.run('ADJ-2026-0036', b1_1, u3, 'stock_opname_adjustment', 10, 'Penyesuaian rekonsiliasi stok fisik rak A-03', 'Kimia Farma Trading', new Date(now.getTime() - 24 * 3600000).toISOString());
 
     console.log('Seed data successfully initialized!');
   });

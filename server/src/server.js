@@ -86,8 +86,14 @@ io.use((socket, next) => {
   }
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    socket.user = decoded;
-    socket.join(`role:${decoded.role}`);
+    // Security Hardening: verify active status in database to prevent zombie sessions
+    const user = db.prepare('SELECT id, role, is_active FROM users WHERE id = ?').get(decoded.id);
+    if (!user || user.is_active === 0) {
+      return next(new Error('Autentikasi WebSocket ditolak: Akun pengguna tidak aktif atau dinonaktifkan.'));
+    }
+    socket.user = { id: user.id, role: user.role };
+    socket.join(`user:${user.id}`);
+    socket.join(`role:${user.role}`);
     next();
   } catch (err) {
     next(new Error('Autentikasi WebSocket gagal: token tidak valid atau kedaluwarsa.'));

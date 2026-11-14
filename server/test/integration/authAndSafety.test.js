@@ -28,7 +28,7 @@ describe('Security RBAC & Clinical Safety Guards (Integration Tests)', () => {
       assert.match(body.message, /401 Unauthorized/);
     });
 
-    it('should prohibit Apoteker from writing prescriptions (403 Forbidden)', async () => {
+    it('should allow Apoteker to create manual OTC pharmacy prescriptions', async () => {
       const res = await fetch(`${serverInfo.url}/api/prescriptions`, {
         method: 'POST',
         headers: {
@@ -38,13 +38,79 @@ describe('Security RBAC & Clinical Safety Guards (Integration Tests)', () => {
         },
         body: JSON.stringify({
           patient_id: 2,
+          prescription_type: 'otc',
           items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 10, dosage_instruction: '3x1' }]
         })
       });
 
-      assert.strictEqual(res.status, 403);
+      assert.strictEqual(res.status, 201);
       const body = await res.json();
-      assert.match(body.message, /403 Forbidden/);
+      assert.strictEqual(body.success, true);
+      assert.ok(body.data.prescription_code.startsWith('APT-'));
+    });
+
+    it('should allow Apoteker to serve walk-in customer with immediate direct dispensing (OTC)', async () => {
+      const res = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-role': 'apoteker',
+          'x-user-id': '2'
+        },
+        body: JSON.stringify({
+          patient_name: 'Tn. Hendra (Beli Bebas)',
+          prescription_type: 'otc',
+          direct_dispense: true,
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 5, dosage_instruction: '3x1 bila perlu' }]
+        })
+      });
+
+      assert.strictEqual(res.status, 201);
+      const body = await res.json();
+      assert.strictEqual(body.success, true);
+      assert.strictEqual(body.dispensed, true);
+      assert.strictEqual(body.data.status, 'completed');
+      assert.strictEqual(body.data.patient_name, 'Tn. Hendra (Beli Bebas)');
+      assert.ok(body.data.prescription_code.startsWith('APT-'));
+
+      // Verify etiket retrieval for dispensed items (verifies dispensed_qty column fix)
+      const etiketRes = await fetch(`${serverInfo.url}/api/prescriptions/${body.data.id}/etiket`, {
+        headers: {
+          'x-user-role': 'apoteker',
+          'x-user-id': '2'
+        }
+      });
+      assert.strictEqual(etiketRes.status, 200);
+      const etiketBody = await etiketRes.json();
+      assert.strictEqual(etiketBody.success, true);
+      assert.ok(Array.isArray(etiketBody.data));
+      assert.strictEqual(etiketBody.data.length, 1);
+      assert.strictEqual(etiketBody.data[0].medicineName, 'Paracetamol 500mg');
+      assert.ok(etiketBody.data[0].batchNumber, 'Should have batch number from dispensed batch');
+      assert.notStrictEqual(etiketBody.data[0].batchNumber, '-');
+    });
+
+    it('should allow Apoteker to register a new patient via POST /api/patients', async () => {
+      const res = await fetch(`${serverInfo.url}/api/patients`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-role': 'apoteker',
+          'x-user-id': '2'
+        },
+        body: JSON.stringify({
+          name: 'Ibu Ratna (Pasien Baru Apotek)',
+          nik: '3201019901010099',
+          gender: 'female',
+          phone: '081234567899',
+          allergies: 'Tidak Ada'
+        })
+      });
+
+      assert.strictEqual(res.status, 201);
+      const body = await res.json();
+      assert.strictEqual(body.success, true);
+      assert.strictEqual(body.data.name, 'Ibu Ratna (Pasien Baru Apotek)');
     });
 
     it('should prohibit Dokter from dispensing prescriptions (403 Forbidden)', async () => {
@@ -55,25 +121,6 @@ describe('Security RBAC & Clinical Safety Guards (Integration Tests)', () => {
           'x-user-role': 'dokter',
           'x-user-id': '1'
         }
-      });
-
-      assert.strictEqual(res.status, 403);
-    });
-
-    it('should prohibit Dokter from performing stock adjustments (403 Forbidden)', async () => {
-      const res = await fetch(`${serverInfo.url}/api/adjustments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-role': 'dokter',
-          'x-user-id': '1'
-        },
-        body: JSON.stringify({
-          batch_id: 1,
-          adjustment_type: 'damaged',
-          quantity_input: 5,
-          reason: 'Test'
-        })
       });
 
       assert.strictEqual(res.status, 403);

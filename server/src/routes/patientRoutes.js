@@ -13,7 +13,7 @@ const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
 // Patients
 // ─────────────────────────────────────────────
 router.get('/',     requireAuth, requireRole(['dokter', 'apoteker', 'admin']), getPatients);
-router.post('/',    requireAuth, requireRole(['dokter', 'admin']), createPatient);
+router.post('/',    requireAuth, requireRole(['dokter', 'apoteker', 'admin']), createPatient);
 router.get('/:id',  requireAuth, requireRole(['dokter', 'apoteker', 'admin']), getPatientById);
 
 module.exports = router;

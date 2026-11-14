@@ -14,13 +14,13 @@ const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
 
 // ─────────────────────────────────────────────
 // Prescriptions
-// Dokter  : create (tulis resep)
+// Dokter & Apoteker : create (E-resep dokter & resep pembelian langsung apoteker)
 // Apoteker: read, update status, dispense, etiket
 // Semua   : read (dashboard analytics)
 // ─────────────────────────────────────────────
 router.get('/',               requireAuth, getPrescriptions);
 router.get('/:id',           requireAuth, getPrescriptionById);
-router.post('/',              requireAuth, requireRole(['dokter']), createPrescription);
+router.post('/',              requireAuth, requireRole(['dokter', 'apoteker']), createPrescription);
 router.patch('/:id/status',   requireAuth, requireRole(['apoteker', 'dokter']), updatePrescriptionStatus);
 router.post('/:id/dispense',  requireAuth, requireRole(['apoteker']), dispensePrescription);
 router.get('/:id/etiket',     requireAuth, requireRole(['apoteker']), getEtiketData);

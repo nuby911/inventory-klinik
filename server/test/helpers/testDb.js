@@ -18,7 +18,6 @@ const db = require('../../src/config/database');
 function resetTestDb() {
   db.exec(`
     DELETE FROM prescription_item_batches;
-    DELETE FROM stock_adjustments;
     DELETE FROM prescription_items;
     DELETE FROM prescriptions;
     DELETE FROM medicine_batches;

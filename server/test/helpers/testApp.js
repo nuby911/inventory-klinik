@@ -12,10 +12,12 @@ function createTestApp() {
     const testRole = req.headers['x-user-role'];
     const testId = req.headers['x-user-id'];
     if (testRole && !req.headers.authorization) {
+      const roleStr = String(testRole).toLowerCase();
+      const defaultId = roleStr === 'apoteker' ? 2 : roleStr === 'admin' ? 3 : 1;
       const token = jwt.sign(
         {
-          id: testId ? Number(testId) : 1,
-          role: String(testRole).toLowerCase(),
+          id: testId ? Number(testId) : defaultId,
+          role: roleStr,
           email: `${testRole}@almedika.com`,
           name: `Test ${testRole}`
         },

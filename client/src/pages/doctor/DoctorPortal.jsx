@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { UserPlus, Search, UserCheck, X, Clock, Pill, FileText, AlertTriangle } from 'lucide-react';
+import { UserPlus, Search, UserCheck, X, Clock, Pill, FileText, AlertCircle } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
@@ -49,6 +49,7 @@ export default function DoctorPortal({ activeSubTab }) {
 
   // Prescription Form State
   const [prescriptionType, setPrescriptionType] = useState('standard');
+  const [isCito, setIsCito] = useState(false);
   const [doctorMobileTab, setDoctorMobileTab] = useState('catalog'); // 'catalog' | 'pad' for mobile (< lg)
   const [prescriptionItems, setPrescriptionItems] = useState([
     {
@@ -309,6 +310,7 @@ export default function DoctorPortal({ activeSubTab }) {
       const payload = {
         patient_id: selectedPatient.id,
         doctor_id: currentUser.id,
+        is_cito: isCito ? 1 : 0,
         notes: isRacikan ? `[RACIKAN: ${racikanName} (${racikanQty} Bungkus) - Signa: ${racikanSigna}] ${doctorNotes}`.trim() : doctorNotes,
         items: prescriptionItems.map(item => ({
           medicine_id: item.medicine_id,
@@ -325,6 +327,7 @@ export default function DoctorPortal({ activeSubTab }) {
       setActionSuccess(`E-Resep ${res.data.prescription_code} berhasil dikirim ke antrean apotek.`);
       setPrescriptionItems([]);
       setDoctorNotes('');
+      setIsCito(false);
       setDoctorMobileTab('catalog');
       loadDoctorHistory();
       setTimeout(() => setActionSuccess(null), 4000);
@@ -820,6 +823,29 @@ export default function DoctorPortal({ activeSubTab }) {
                     className="w-full text-xs bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none focus:border-slate-500"
                   />
                 </div>
+
+                {/* CITO Emergency Toggle */}
+                <label className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                  isCito 
+                    ? 'bg-rose-50 border-rose-300 text-rose-800 shadow-2xs' 
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={isCito}
+                    onChange={(e) => setIsCito(e.target.checked)}
+                    className="h-4 w-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                  />
+                  <div className="flex-1">
+                    <div className="text-xs font-bold flex items-center gap-1.5 uppercase tracking-wide">
+                      <AlertCircle className={`w-3.5 h-3.5 ${isCito ? 'text-rose-600' : 'text-slate-400'}`} />
+                      Tandai CITO (Emergensi / Segera)
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      Resep diprioritaskan di antrean teratas apotek
+                    </div>
+                  </div>
+                </label>
 
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-3">
                   <button

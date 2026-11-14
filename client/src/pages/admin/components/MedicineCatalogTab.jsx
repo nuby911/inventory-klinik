@@ -9,6 +9,7 @@ export default function MedicineCatalogTab({
   setSelectedCategory,
   loadAllData,
   openAddMedModal,
+  openEditMedModal,
   openRestock
 }) {
   const filteredMeds = useMemo(() => {
@@ -173,13 +174,24 @@ export default function MedicineCatalogTab({
                   </span>
                 </td>
                 <td className="py-2.5 px-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => openRestock(med)}
-                    className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded text-xs font-medium cursor-pointer"
-                  >
-                    + Restock
-                  </button>
+                  <div className="flex items-center justify-end gap-1.5">
+                    {openEditMedModal && (
+                      <button
+                        type="button"
+                        onClick={() => openEditMedModal(med)}
+                        className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded text-xs font-medium cursor-pointer transition"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openRestock(med)}
+                      className="px-2.5 py-1 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded text-xs font-medium cursor-pointer transition shadow-2xs"
+                    >
+                      + Restock
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

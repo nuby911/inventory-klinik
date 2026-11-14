@@ -11,7 +11,8 @@ import {
   Boxes,
   Package,
   Layers,
-  BarChart3
+  BarChart3,
+  ShoppingBag
 } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
@@ -52,7 +53,7 @@ const ROUTE_RULES = {
   apoteker: {
     name: 'Apoteker',
     defaultTab: 'dashboard',
-    subtabs: ['dashboard', 'reports', 'queue_dispensing', 'stock_monitoring', 'dispensed_history']
+    subtabs: ['dashboard', 'reports', 'queue_dispensing', 'otc_prescription', 'stock_monitoring', 'dispensed_history']
   }
 };
 
@@ -67,8 +68,8 @@ const ROLE_BOTTOM_NAV = {
   apoteker: [
     { id: 'dashboard', label: 'Beranda', icon: LayoutDashboard },
     { id: 'queue_dispensing', label: 'Antrean', icon: Clock },
+    { id: 'otc_prescription', label: 'Resep OTC', icon: ShoppingBag },
     { id: 'stock_monitoring', label: 'Stok', icon: AlertTriangle },
-    { id: 'dispensed_history', label: 'Selesai', icon: History },
     { id: 'reports', label: 'Laporan', icon: BarChart3 }
   ],
   admin: [
@@ -254,7 +255,7 @@ function MainApp() {
                   )}
 
                   {currentUser.role === 'apoteker' && (
-                    <PharmacyPortal activeSubTab={activeSubTab} />
+                    <PharmacyPortal activeSubTab={activeSubTab} setActiveSubTab={handleTabChange} />
                   )}
 
                   {currentUser.role === 'admin' && (

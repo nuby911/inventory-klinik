@@ -1,4 +1,4 @@
-import React, { createContext, useState, useMemo } from 'react';
+import React, { createContext, useState, useMemo, useCallback } from 'react';
 import { api } from '../services/api';
 
 export const AuthContext = createContext(null);
@@ -18,7 +18,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const login = async ({ email, password, role }) => {
+  const login = useCallback(async ({ email, password, role }) => {
     setLoading(true);
     setError(null);
     try {
@@ -40,16 +40,16 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setCurrentUser(null);
     try {
       sessionStorage.removeItem('almedika_user');
       localStorage.removeItem('almedika_user');
     } catch {}
     window.history.replaceState(null, '', '/login');
-  };
+  }, []);
 
   const contextValue = useMemo(() => ({
     currentUser,

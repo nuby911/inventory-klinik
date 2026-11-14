@@ -27,6 +27,7 @@ export default function AdminPortal({ activeSubTab }) {
   const [restockModalOpen, setRestockModalOpen] = useState(false);
   const [selectedMedForRestock, setSelectedMedForRestock] = useState(null);
   const [addMedModalOpen, setAddMedModalOpen] = useState(false);
+  const [editingMedId, setEditingMedId] = useState(null);
   const [selectedRackDetail, setSelectedRackDetail] = useState(null);
 
   // Restock Form State
@@ -83,6 +84,7 @@ export default function AdminPortal({ activeSubTab }) {
   };
 
   const openAddMedModal = () => {
+    setEditingMedId(null);
     setNewMedForm({
       name: '',
       code: generateMedCode('', 'padat'),
@@ -93,6 +95,24 @@ export default function AdminPortal({ activeSubTab }) {
       rack_location: 'Rak A-01',
       min_stock_alert: 20,
       contraindications: ''
+    });
+    setAddMedModalOpen(true);
+  };
+
+  const openEditMedModal = (med) => {
+    setEditingMedId(med.id);
+    const boxUnit = med.units?.find(u => u.unit_name.toLowerCase() === 'box');
+    const stripUnit = med.units?.find(u => u.unit_name.toLowerCase() === 'strip');
+    setNewMedForm({
+      name: med.name || '',
+      code: med.code || '',
+      category: med.category || 'padat',
+      base_unit: med.base_unit || 'Tablet',
+      strip_ratio: stripUnit ? Number(stripUnit.conversion_ratio) : 10,
+      box_ratio: boxUnit ? Number(boxUnit.conversion_ratio) : 100,
+      rack_location: med.rack_location || 'Rak A-01',
+      min_stock_alert: med.min_stock_alert || 20,
+      contraindications: med.contraindications || ''
     });
     setAddMedModalOpen(true);
   };
@@ -175,7 +195,7 @@ export default function AdminPortal({ activeSubTab }) {
         if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
       }
 
-      await api.createMedicine({
+      const payload = {
         name: newMedForm.name,
         code: newMedForm.code,
         category: newMedForm.category,
@@ -184,12 +204,19 @@ export default function AdminPortal({ activeSubTab }) {
         rack_location: newMedForm.rack_location,
         contraindications: newMedForm.contraindications,
         units
-      });
+      };
+
+      if (editingMedId) {
+        await api.updateMedicine(editingMedId, payload);
+      } else {
+        await api.createMedicine(payload);
+      }
 
       setAddMedModalOpen(false);
+      setEditingMedId(null);
       loadAllData();
     } catch (err) {
-      alert('Gagal menambahkan obat: ' + err.message);
+      alert((editingMedId ? 'Gagal memperbarui obat: ' : 'Gagal menambahkan obat: ') + err.message);
     }
   };
 
@@ -213,6 +240,7 @@ export default function AdminPortal({ activeSubTab }) {
           setSelectedCategory={setSelectedCategory}
           loadAllData={loadAllData}
           openAddMedModal={openAddMedModal}
+          openEditMedModal={openEditMedModal}
           openRestock={openRestock}
         />
       )}
@@ -239,7 +267,7 @@ export default function AdminPortal({ activeSubTab }) {
         />
       )}
 
-      {/* SubTab 4: Kelola Staf & Akun Pengguna */}
+      {/* SubTab 5: Kelola Staf & Akun Pengguna */}
       {activeSubTab === 'user_management' && (
         <UserManagementTab />
       )}
@@ -256,14 +284,18 @@ export default function AdminPortal({ activeSubTab }) {
         onSubmit={handleRestockSubmit}
       />
 
-      {/* Add Medicine Modal */}
+      {/* Add / Edit Medicine Modal */}
       <AddMedicineModal
         isOpen={addMedModalOpen}
-        onClose={() => setAddMedModalOpen(false)}
+        onClose={() => {
+          setAddMedModalOpen(false);
+          setEditingMedId(null);
+        }}
         newMedForm={newMedForm}
         setNewMedForm={setNewMedForm}
         handleCategoryChange={handleCategoryChange}
         onSubmit={handleAddMedicineSubmit}
+        isEditing={Boolean(editingMedId)}
       />
 
       {/* Detail Kompartemen & Cetak Label Rak Modal */}

@@ -255,18 +255,6 @@ export default function LoginPage() {
               )}
             </button>
 
-            {/* Footer Sign-up / Contact Admin */}
-            <div className="text-center text-xs text-slate-500 font-medium pt-3">
-              <span>Belum punya akun? </span>
-              <button
-                type="button"
-                onClick={() => setForgotModalOpen(true)}
-                className="text-[#0e2744] font-bold hover:underline cursor-pointer"
-              >
-                Daftar sekarang
-              </button>
-            </div>
-
           </form>
 
         </div>

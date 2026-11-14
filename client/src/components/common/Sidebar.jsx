@@ -12,15 +12,15 @@ import {
   FileEdit, 
   BarChart3,
   Users,
-  LogOut 
+  ShoppingBag
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
 import { api } from '../../services/api';
 
 export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, setMobileOpen }) {
-  const { currentUser, logout } = useAuth();
-  const { isConnected, socket } = useSocket();
+  const { currentUser } = useAuth();
+  const { socket } = useSocket();
   const [queueStats, setQueueStats] = useState({ waiting: 0 });
 
   useEffect(() => {
@@ -105,6 +105,11 @@ export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, set
             label: 'Antrean Resep Farmasi', 
             icon: Clock,
             badge: queueStats.waiting > 0 ? `${queueStats.waiting}` : null
+          },
+          { 
+            id: 'otc_prescription', 
+            label: 'Penjualan Bebas / Resep Apotek', 
+            icon: ShoppingBag 
           },
           { 
             id: 'stock_monitoring', 
@@ -245,25 +250,6 @@ export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, set
               </div>
             </div>
           ))}
-        </div>
-
-        {/* Bottom Connection Status & Logout */}
-        <div className="p-3 border-t border-[#e2eef6] bg-[#f8fbfe] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-            <span className="text-[11px] font-semibold text-slate-500">
-              {isConnected ? 'Real-time Aktif' : 'Terputus'}
-            </span>
-          </div>
-
-          <button
-            onClick={logout}
-            title="Keluar dari sistem"
-            className="flex items-center gap-1 px-2.5 py-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition text-xs font-semibold cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Keluar</span>
-          </button>
         </div>
       </aside>
     </>

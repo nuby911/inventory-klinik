@@ -17,6 +17,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
   const { incomingAlert, setIncomingAlert } = useSocket();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   const roleShortcuts = {
@@ -30,6 +31,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
     apoteker: [
       { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan antrean dan stok obat' },
       { id: 'queue_dispensing', label: 'Antrean Resep Farmasi', desc: 'Verifikasi 5 benar & penyiapan obat' },
+      { id: 'otc_prescription', label: 'Penjualan Bebas & Resep Apotek', desc: 'Pelayanan pembeli obat langsung tanpa dokter' },
       { id: 'stock_monitoring', label: 'Peringatan Stok', desc: 'Monitoring obat menipis & stok kritis' },
       { id: 'dispensed_history', label: 'Riwayat Penyerahan', desc: 'Daftar obat yang telah diserahkan' },
       { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekapitulasi farmasi periodik' }
@@ -91,6 +93,12 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           title: 'Antrean Resep Farmasi',
           category: 'Instalasi Farmasi',
           desc: 'Verifikasi 5 benar dan cetak etiket aturan pakai obat'
+        };
+      case 'otc_prescription':
+        return {
+          title: 'Penjualan Bebas & Resep Apotek (OTC)',
+          category: 'Instalasi Farmasi',
+          desc: 'Pelayanan pembeli obat langsung / bebas tanpa periksa dokter dengan integrasi FEFO & etiket'
         };
       case 'stock_monitoring':
       case 'expiry_monitoring':
@@ -222,14 +230,53 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
         </div>
 
         {/* Right: Notifications & User Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 relative">
           <button 
+            type="button"
+            onClick={() => setShowNotifications(!showNotifications)}
             className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition cursor-pointer relative"
             title="Pemberitahuan Sistem"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#ec1415] ring-2 ring-[#0f3d6b]" />
+            <span className={`absolute top-1 right-1 w-2 h-2 rounded-full ${incomingAlert ? 'bg-amber-400 ring-2 ring-white animate-ping' : 'bg-emerald-400 ring-2 ring-[#0f3d6b]'}`} />
           </button>
+
+          {/* Notifications Popover */}
+          {showNotifications && (
+            <div className="absolute right-0 top-12 w-80 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-3 text-xs text-slate-800 animate-in fade-in zoom-in-95">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <span className="font-bold text-slate-900">Pemberitahuan Sistem</span>
+                <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">
+                  Real-Time Live
+                </span>
+              </div>
+              <div className="py-2.5 space-y-2">
+                {incomingAlert ? (
+                  <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-xs">{incomingAlert.title || 'Resep Baru Masuk'}</div>
+                      <div className="text-[11px] text-blue-700 mt-0.5">{incomingAlert.message || incomingAlert.text}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIncomingAlert(null)}
+                      className="text-blue-500 hover:text-blue-800 font-bold"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-3 bg-slate-50 rounded-lg text-center text-slate-500 text-[11px]">
+                    Semua sistem klinik berjalan normal. Tidak ada insiden aktif.
+                  </div>
+                )}
+                <div className="text-[10px] text-slate-400 flex items-center justify-between pt-1">
+                  <span>Sinkronisasi WebSocket</span>
+                  <span className="font-mono text-emerald-600 font-semibold">Tersambung (WIB)</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center gap-1.5 sm:gap-2 bg-black/20 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border border-white/20 backdrop-blur-xs">
             <span className="text-xs font-bold text-white max-w-[70px] sm:max-w-none truncate">{currentUser?.name}</span>

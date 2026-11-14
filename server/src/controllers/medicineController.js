@@ -23,21 +23,39 @@ const stmtNearestBatches = db.prepare(`
 function getMedicines(req, res) {
   try {
     const { category, search, status } = req.query;
-    let query = `SELECT * FROM medicines WHERE 1=1`;
+    let query = `
+      SELECT 
+        v.medicine_id as id,
+        v.code,
+        v.name,
+        v.category,
+        v.base_unit,
+        v.min_stock_alert,
+        v.rack_location,
+        v.contraindications,
+        v.bpom_nie,
+        v.barcode,
+        v.sellable_stock as total_stock,
+        v.sellable_stock,
+        v.expired_stock,
+        v.physical_stock
+      FROM v_medicine_sellable_stock v
+      WHERE 1=1
+    `;
     const params = [];
 
     if (category && category !== 'all' && category !== 'Semua') {
-      query += ` AND LOWER(category) = LOWER(?)`;
+      query += ` AND LOWER(v.category) = LOWER(?)`;
       params.push(category);
     }
 
     if (search) {
-      query += ` AND (LOWER(name) LIKE ? OR LOWER(code) LIKE ? OR LOWER(COALESCE(bpom_nie, '')) LIKE ? OR LOWER(COALESCE(barcode, '')) LIKE ?)`;
+      query += ` AND (LOWER(v.name) LIKE ? OR LOWER(v.code) LIKE ? OR LOWER(COALESCE(v.bpom_nie, '')) LIKE ? OR LOWER(COALESCE(v.barcode, '')) LIKE ?)`;
       const term = `%${search.toLowerCase()}%`;
       params.push(term, term, term, term);
     }
 
-    query += ` ORDER BY name ASC`;
+    query += ` ORDER BY v.name ASC`;
 
     const medicines = db.prepare(query).all(...params);
 
@@ -247,9 +265,84 @@ function getKpiStats(req, res) {
   }
 }
 
+function updateMedicine(req, res) {
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      category,
+      min_stock_alert,
+      rack_location,
+      contraindications,
+      bpom_nie,
+      barcode,
+      units
+    } = req.body;
+
+    const existing = db.prepare('SELECT * FROM medicines WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Data obat tidak ditemukan.' });
+    }
+
+    const ALLOWED_CATEGORIES = ['padat', 'cair', 'salep', 'injeksi'];
+    const resolvedCategory = category ? category.toLowerCase().trim() : existing.category;
+    if (!ALLOWED_CATEGORIES.includes(resolvedCategory)) {
+      return res.status(400).json({
+        success: false,
+        message: `Kategori sediaan tidak valid ('${category}'). Pilih salah satu dari: ${ALLOWED_CATEGORIES.join(', ')}`
+      });
+    }
+
+    const updateTx = db.transaction(() => {
+      db.prepare(`
+        UPDATE medicines SET
+          name = COALESCE(?, name),
+          category = ?,
+          min_stock_alert = ?,
+          rack_location = COALESCE(?, rack_location),
+          contraindications = ?,
+          bpom_nie = ?,
+          barcode = ?
+        WHERE id = ?
+      `).run(
+        name ? name.trim() : null,
+        resolvedCategory,
+        min_stock_alert !== undefined ? Math.max(0, Number(min_stock_alert)) : existing.min_stock_alert,
+        rack_location ? rack_location.trim() : null,
+        contraindications !== undefined ? (contraindications ? contraindications.trim() : null) : existing.contraindications,
+        bpom_nie !== undefined ? (bpom_nie ? bpom_nie.trim() : null) : existing.bpom_nie,
+        barcode !== undefined ? (barcode ? barcode.trim() : null) : existing.barcode,
+        id
+      );
+
+      if (units && Array.isArray(units)) {
+        db.prepare('DELETE FROM medicine_units WHERE medicine_id = ? AND is_base_unit = 0').run(id);
+        const insertUnit = db.prepare(`
+          INSERT INTO medicine_units (medicine_id, unit_name, conversion_ratio, is_base_unit)
+          VALUES (?, ?, ?, 0)
+        `);
+        for (const u of units) {
+          if (u.unit_name && u.unit_name.toLowerCase() !== existing.base_unit.toLowerCase() && Number(u.conversion_ratio) > 1) {
+            insertUnit.run(id, u.unit_name.trim(), Number(u.conversion_ratio));
+          }
+        }
+      }
+    });
+
+    updateTx();
+
+    const updated = db.prepare('SELECT * FROM medicines WHERE id = ?').get(id);
+    res.json({ success: true, message: 'Data master obat berhasil diperbarui.', data: updated });
+  } catch (error) {
+    console.error('updateMedicine error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 module.exports = {
   getMedicines,
   getMedicineById,
   createMedicine,
+  updateMedicine,
   getKpiStats
 };

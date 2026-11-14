@@ -5,6 +5,7 @@ const {
   getMedicines,
   getMedicineById,
   createMedicine,
+  updateMedicine,
   getKpiStats
 } = require('../controllers/medicineController');
 
@@ -18,5 +19,6 @@ router.get('/kpis', requireAuth, getKpiStats);
 router.get('/',     requireAuth, getMedicines);
 router.get('/:id',  requireAuth, getMedicineById);
 router.post('/',    requireAuth, requireRole(['admin']), createMedicine);
+router.put('/:id',   requireAuth, requireRole(['admin']), updateMedicine);
 
 module.exports = router;
