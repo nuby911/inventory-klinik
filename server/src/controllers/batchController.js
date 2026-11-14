@@ -103,33 +103,59 @@ function addBatch(req, res) {
       return res.status(404).json({ success: false, message: 'Obat tidak ditemukan' });
     }
 
+    const cleanBatchNo = String(batch_number).trim();
     const unitToUse = unit_selected || med.base_unit;
     const qtyBase = convertToBaseUnit(medicine_id, unitToUse, Number(quantity_input));
 
-    const insertTx = db.transaction(() => {
+    const saveBatchTx = db.transaction(() => {
       const nowIso = new Date().toISOString();
-      const insertBatchStmt = db.prepare(`
-        INSERT INTO medicine_batches (medicine_id, batch_number, expired_date, stock_qty, rack_location, distributor, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(medicine_id, batch_number, expired_date, qtyBase, rack_location || med.rack_location, distributor || 'Supplier Utama', nowIso);
+      const existingBatch = db.prepare(`
+        SELECT id, stock_qty, rack_location, distributor 
+        FROM medicine_batches 
+        WHERE medicine_id = ? AND LOWER(TRIM(batch_number)) = LOWER(?) AND expired_date = ?
+      `).get(medicine_id, cleanBatchNo, expired_date);
+
+      let batchId;
+      let isMerged = false;
+
+      if (existingBatch) {
+        batchId = existingBatch.id;
+        isMerged = true;
+        db.prepare(`
+          UPDATE medicine_batches 
+          SET stock_qty = stock_qty + ?,
+              rack_location = COALESCE(?, rack_location),
+              distributor = COALESCE(?, distributor)
+          WHERE id = ?
+        `).run(qtyBase, rack_location || null, distributor || null, existingBatch.id);
+      } else {
+        const insertBatchStmt = db.prepare(`
+          INSERT INTO medicine_batches (medicine_id, batch_number, expired_date, stock_qty, rack_location, distributor, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(medicine_id, cleanBatchNo, expired_date, qtyBase, rack_location || med.rack_location, distributor || 'Supplier Utama', nowIso);
+        batchId = insertBatchStmt.lastInsertRowid;
+      }
 
       // Update medicine total stock
       db.prepare('UPDATE medicines SET total_stock = total_stock + ? WHERE id = ?').run(qtyBase, medicine_id);
 
-      return insertBatchStmt.lastInsertRowid;
+      return { batchId, isMerged };
     });
 
-    const newBatchId = insertTx();
+    const result = saveBatchTx();
 
     const io = req.app.get('io');
     if (io) {
       io.emit('stock:updated');
     }
 
-    res.status(201).json({
+    res.status(result.isMerged ? 200 : 201).json({
       success: true,
-      message: `Batch ${batch_number} berhasil ditambahkan (${quantity_input} ${unitToUse} = ${qtyBase} ${med.base_unit}).`,
-      batchId: newBatchId
+      message: result.isMerged
+        ? `Stok batch ${cleanBatchNo} berhasil diperbarui (ditambah ${quantity_input} ${unitToUse} = ${qtyBase} ${med.base_unit}).`
+        : `Batch ${cleanBatchNo} baru berhasil ditambahkan (${quantity_input} ${unitToUse} = ${qtyBase} ${med.base_unit}).`,
+      batchId: result.batchId,
+      isMerged: result.isMerged
     });
   } catch (error) {
     console.error('addBatch error:', error);

@@ -48,10 +48,12 @@ function getPrescriptions(req, res) {
       SELECT p.*, pt.name as patient_name, pt.medical_record_number, pt.allergies,
              pt.gender, pt.date_of_birth, pt.blood_type, pt.weight_kg, pt.insurance_type,
              u.name as doctor_name,
+             cu.name as cancelled_by_name,
              (SELECT COUNT(*) FROM prescription_items WHERE prescription_id = p.id) as item_count
       FROM prescriptions p
       JOIN patients pt ON p.patient_id = pt.id
       JOIN users u ON p.doctor_id = u.id
+      LEFT JOIN users cu ON p.cancelled_by = cu.id
       WHERE 1=1
     `;
     const params = [];
@@ -77,10 +79,12 @@ function getPrescriptionById(req, res) {
     const prescription = db.prepare(`
       SELECT p.*, pt.name as patient_name, pt.medical_record_number, pt.allergies,
              pt.gender, pt.date_of_birth, pt.blood_type, pt.weight_kg, pt.insurance_type, pt.phone,
-             u.name as doctor_name
+             u.name as doctor_name,
+             cu.name as cancelled_by_name
       FROM prescriptions p
       JOIN patients pt ON p.patient_id = pt.id
       JOIN users u ON p.doctor_id = u.id
+      LEFT JOIN users cu ON p.cancelled_by = cu.id
       WHERE p.id = ?
     `).get(id);
 
@@ -128,33 +132,64 @@ function createPrescription(req, res) {
       return res.status(400).json({ success: false, message: 'Maksimal 50 item obat per lembar resep.' });
     }
 
-    // Validate item inputs including strict number check (anti-NaN bypass)
+    // Validate item inputs including strict number check, dosage instructions & medicine existence
     for (const item of items) {
       const qty = Number(item.quantity_input);
       if (!item.medicine_id || !item.unit_selected || !Number.isFinite(qty) || qty <= 0) {
         return res.status(400).json({ success: false, message: 'Setiap item obat wajib memiliki satuan dan jumlah kuantitas angka valid lebih dari 0.' });
       }
+      if (!item.dosage_instruction || typeof item.dosage_instruction !== 'string' || !item.dosage_instruction.trim()) {
+        return res.status(400).json({ success: false, message: 'Setiap item obat wajib memiliki aturan pakai (signa) yang jelas.' });
+      }
     }
 
-    // Safety Contraindication Check
+    // Safety Contraindication, Stock Warning & Discrete Integer Validation
     const warnings = [];
     const allergiesToCheck = patient_id 
       ? db.prepare('SELECT allergies FROM patients WHERE id = ?').get(patient_id)?.allergies 
       : patient_allergies;
 
-    if (allergiesToCheck) {
-      for (const item of items) {
-        const med = db.prepare('SELECT name, contraindications FROM medicines WHERE id = ?').get(item.medicine_id);
-        if (med && med.contraindications) {
-          const hasConflict = checkAllergyConflict(allergiesToCheck, med.contraindications);
-          if (hasConflict && !req.body.clinical_override) {
-            return res.status(422).json({
-              success: false,
-              code: 'CLINICAL_CONTRAINDICATION_BLOCKED',
-              message: `Peringatan Keselamatan Pasien: Obat '${med.name}' kontraindikasi dengan riwayat alergi pasien (${allergiesToCheck}). Peresepan dibatalkan sistem. Sertakan 'clinical_override: true' dan 'override_justification' untuk lanjut.`,
-              contraindication: [`${med.name} vs ${allergiesToCheck}`]
-            });
-          }
+    for (const item of items) {
+      const med = db.prepare('SELECT id, name, category, base_unit, contraindications FROM medicines WHERE id = ?').get(item.medicine_id);
+      if (!med) {
+        return res.status(404).json({ success: false, message: `Obat ID ${item.medicine_id} tidak ditemukan dalam katalog klinik.` });
+      }
+
+      const qtyBaseUnit = convertToBaseUnit(item.medicine_id, item.unit_selected, item.quantity_input);
+
+      // Integer quantity validation for solid medicines (prevents decimal tablets in inventory)
+      if (!item.is_racikan && (med.category === 'padat' || ['Tablet', 'Kapsul', 'Butir', 'Kaplet'].includes(med.base_unit))) {
+        if (!Number.isInteger(qtyBaseUnit)) {
+          return res.status(400).json({
+            success: false,
+            message: `Jumlah sediaan obat padat '${med.name}' harus bernilai bilangan bulat utuh (${qtyBaseUnit} ${med.base_unit}). Kuantitas desimal tidak diizinkan.`
+          });
+        }
+      }
+
+      // Pre-check sellable stock in apotek
+      const sellableStock = db.prepare(`
+        SELECT COALESCE(SUM(stock_qty), 0) as stock 
+        FROM medicine_batches 
+        WHERE medicine_id = ? AND stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
+      `).get(item.medicine_id)?.stock || 0;
+
+      if (sellableStock < qtyBaseUnit) {
+        warnings.push(`PERINGATAN STOK: Sisa stok aktif '${med.name}' di apotek (${sellableStock} ${med.base_unit}) kurang dari jumlah resep (${qtyBaseUnit} ${med.base_unit}). Resep tetap dikirim namun memerlukan restock sebelum penyerahan.`);
+      }
+
+      // Allergy conflict check
+      if (allergiesToCheck && med.contraindications) {
+        const hasConflict = checkAllergyConflict(allergiesToCheck, med.contraindications);
+        if (hasConflict && !req.body.clinical_override) {
+          return res.status(422).json({
+            success: false,
+            code: 'CLINICAL_CONTRAINDICATION_BLOCKED',
+            message: `Peringatan Keselamatan Pasien: Obat '${med.name}' kontraindikasi dengan riwayat alergi pasien (${allergiesToCheck}). Peresepan dibatalkan sistem. Sertakan 'clinical_override: true' dan 'override_justification' untuk lanjut.`,
+            contraindication: [`${med.name} vs ${allergiesToCheck}`]
+          });
+        }
+        if (hasConflict) {
           warnings.push(`KONTRAINDIKASI OVERRIDDEN: ${med.name} (${allergiesToCheck}) — Alasan: ${req.body.override_justification || 'tidak disebutkan'}`);
         }
       }
@@ -311,6 +346,43 @@ function updatePrescriptionStatus(req, res) {
       return res.status(403).json({
         success: false,
         message: 'Dokter hanya memiliki izin untuk membatalkan (cancelled) resep yang masih berstatus menunggu (pending).'
+      });
+    }
+
+    if (status === 'cancelled') {
+      const reason = req.body.cancellation_reason || req.body.reason;
+      if (!reason || typeof reason !== 'string' || !reason.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Alasan pembatalan resep wajib diisi untuk kepatuhan rekam medis elektronik klinik.'
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const updateRes = db.prepare(`
+        UPDATE prescriptions 
+        SET status = 'cancelled', 
+            cancelled_by = ?, 
+            cancelled_at = ?, 
+            cancellation_reason = ? 
+        WHERE id = ?
+      `).run(req.user.id, nowIso, reason.trim(), id);
+
+      if (updateRes.changes === 0) {
+        return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
+      }
+
+      const io = req.app.get('io');
+      emitToClinicalStaff(io, 'prescription:status_changed', { 
+        id: Number(id), 
+        status: 'cancelled',
+        cancelled_by_name: req.user.name,
+        cancellation_reason: reason.trim()
+      });
+
+      return res.json({ 
+        success: true, 
+        message: 'Resep berhasil dibatalkan dan alasan tercatat dalam rekam medis klinik.' 
       });
     }
 

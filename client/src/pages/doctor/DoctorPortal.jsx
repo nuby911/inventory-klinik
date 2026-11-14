@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { UserPlus, Search, UserCheck, X, Clock, Pill, FileText } from 'lucide-react';
+import { UserPlus, Search, UserCheck, X, Clock, Pill, FileText, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
+import CancelPrescriptionModal from '../../components/common/CancelPrescriptionModal';
 import { formatDateTimeWIB, timeAgo } from '../../utils/dateUtils';
 
 // Calculate age from birth date string (e.g. '1984-03-12')
@@ -83,6 +84,10 @@ export default function DoctorPortal({ activeSubTab }) {
   // Doctor Prescription History
   const [historyPrescriptions, setHistoryPrescriptions] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+
+  // Cancel Prescription Modal
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [rxToCancel, setRxToCancel] = useState(null);
 
   const SIGNA_OPTIONS = [
     '3 x 1 Tablet Sesudah Makan',
@@ -868,15 +873,31 @@ export default function DoctorPortal({ activeSubTab }) {
               <div key={rx.id} className="py-3 space-y-2 hover:bg-slate-50 transition-colors">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-bold text-xs text-[#155ea3]">{rx.prescription_code}</span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                    rx.status === 'pending'
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : rx.status === 'preparing'
-                      ? 'bg-blue-50 text-blue-800 border-blue-200'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  }`}>
-                    {rx.status === 'pending' ? 'Menunggu di Apotek' : rx.status === 'preparing' ? 'Sedang Diracik' : 'Selesai'}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                      rx.status === 'pending'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : rx.status === 'preparing'
+                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                        : rx.status === 'completed'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                    }`}>
+                      {rx.status === 'pending' ? 'Menunggu di Apotek' : rx.status === 'preparing' ? 'Sedang Diracik' : rx.status === 'completed' ? 'Selesai' : 'Dibatalkan'}
+                    </span>
+                    {rx.status === 'pending' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRxToCancel(rx);
+                          setCancelModalOpen(true);
+                        }}
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 cursor-pointer"
+                      >
+                        Batalkan
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
@@ -888,6 +909,13 @@ export default function DoctorPortal({ activeSubTab }) {
                     {rx.item_count} item obat
                   </span>
                 </div>
+
+                {rx.status === 'cancelled' && (
+                  <div className="bg-rose-50 border border-rose-200 rounded p-2 text-[10px] text-rose-800">
+                    <span className="font-semibold">Alasan batal:</span> {rx.cancellation_reason || '-'}
+                    {rx.cancelled_by_name && <span className="block text-rose-600">Oleh: {rx.cancelled_by_name}</span>}
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
                   <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded px-2 py-0.5">
@@ -911,13 +939,14 @@ export default function DoctorPortal({ activeSubTab }) {
                   <th className="py-2.5 px-3">Waktu Penulisan</th>
                   <th className="py-2.5 px-3">Jumlah Obat</th>
                   <th className="py-2.5 px-3">Status di Apotek</th>
+                  <th className="py-2.5 px-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {loadingHistory ? (
-                  <tr><td colSpan="5" className="text-center py-6 text-slate-400">Memuat riwayat...</td></tr>
+                  <tr><td colSpan="6" className="text-center py-6 text-slate-400">Memuat riwayat...</td></tr>
                 ) : historyPrescriptions.length === 0 ? (
-                  <tr><td colSpan="5" className="text-center py-6 text-slate-400">Belum ada resep yang tercatat.</td></tr>
+                  <tr><td colSpan="6" className="text-center py-6 text-slate-400">Belum ada resep yang tercatat.</td></tr>
                 ) : historyPrescriptions.map(rx => (
                   <tr key={rx.id} className="hover:bg-slate-50">
                     <td className="py-2.5 px-3">
@@ -934,15 +963,40 @@ export default function DoctorPortal({ activeSubTab }) {
                       {rx.item_count} item obat
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                        rx.status === 'pending'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : rx.status === 'preparing'
-                          ? 'bg-blue-50 text-blue-800 border-blue-200'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      }`}>
-                        {rx.status === 'pending' ? 'Menunggu di Apotek' : rx.status === 'preparing' ? 'Sedang Diracik Apoteker' : 'Selesai Diserahkan'}
-                      </span>
+                      <div>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          rx.status === 'pending'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : rx.status === 'preparing'
+                            ? 'bg-blue-50 text-blue-800 border-blue-200'
+                            : rx.status === 'completed'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200'
+                        }`}>
+                          {rx.status === 'pending' ? 'Menunggu di Apotek' : rx.status === 'preparing' ? 'Sedang Diracik Apoteker' : rx.status === 'completed' ? 'Selesai Diserahkan' : 'Dibatalkan'}
+                        </span>
+                        {rx.status === 'cancelled' && rx.cancellation_reason && (
+                          <div className="text-[10px] text-rose-700 mt-1 max-w-xs truncate" title={rx.cancellation_reason}>
+                            Alasan: {rx.cancellation_reason}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      {rx.status === 'pending' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRxToCancel(rx);
+                            setCancelModalOpen(true);
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-300 rounded-lg transition cursor-pointer"
+                        >
+                          Batalkan
+                        </button>
+                      ) : (
+                        <span className="text-slate-400 text-[11px]">-</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -1185,6 +1239,20 @@ export default function DoctorPortal({ activeSubTab }) {
           </div>
         </div>
       )}
+
+      <CancelPrescriptionModal
+        isOpen={cancelModalOpen}
+        prescription={rxToCancel}
+        onClose={() => {
+          setCancelModalOpen(false);
+          setRxToCancel(null);
+        }}
+        onSuccess={() => {
+          setActionSuccess('Resep berhasil dibatalkan dan alasan resmi tercatat dalam audit rekam medis.');
+          loadDoctorHistory();
+          setTimeout(() => setActionSuccess(null), 4000);
+        }}
+      />
     </div>
   );
 }

@@ -91,6 +91,9 @@ function initSchema() {
         status TEXT CHECK (status IN ('pending', 'preparing', 'completed', 'cancelled')) DEFAULT 'pending',
         is_cito BOOLEAN DEFAULT 0,
         notes TEXT,
+        cancelled_by INTEGER REFERENCES users(id),
+        cancelled_at DATETIME,
+        cancellation_reason TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -185,6 +188,18 @@ function initSchema() {
     }
     db.prepare("UPDATE users SET sip_number = 'SIP.446.1/089/DINKES/2024', phone = '0812-3456-7890' WHERE role = 'dokter' AND (sip_number IS NULL OR sip_number = '')").run();
     db.prepare("UPDATE users SET sip_number = 'STRA.19940815/STRA-KEMKES/2023', phone = '0813-9876-5432' WHERE role = 'apoteker' AND (sip_number IS NULL OR sip_number = '')").run();
+
+    // Prescriptions table migrations (cancelled_by, cancelled_at, cancellation_reason)
+    const rxCols = db.pragma('table_info(prescriptions)').map(c => c.name);
+    if (!rxCols.includes('cancellation_reason')) {
+      db.exec('ALTER TABLE prescriptions ADD COLUMN cancellation_reason TEXT');
+    }
+    if (!rxCols.includes('cancelled_by')) {
+      db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_by INTEGER REFERENCES users(id)');
+    }
+    if (!rxCols.includes('cancelled_at')) {
+      db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_at DATETIME');
+    }
 
     const tableInfo = db.pragma('table_info(medicines)');
     const colNames = tableInfo.map(c => c.name);

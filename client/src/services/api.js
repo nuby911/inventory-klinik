@@ -64,7 +64,10 @@ export const api = {
   },
   getPrescriptionById: (id) => request(`/prescriptions/${id}`),
   createPrescription: (payload) => request('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
-  updatePrescriptionStatus: (id, status) => request(`/prescriptions/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  updatePrescriptionStatus: (id, status, cancellation_reason = null) => {
+    const body = typeof status === 'object' ? status : { status, cancellation_reason };
+    return request(`/prescriptions/${id}/status`, { method: 'PATCH', body: JSON.stringify(body) });
+  },
   dispensePrescription: (id) => request(`/prescriptions/${id}/dispense`, { method: 'POST' }),
   getEtiketData: (id) => request(`/prescriptions/${id}/etiket`),
 

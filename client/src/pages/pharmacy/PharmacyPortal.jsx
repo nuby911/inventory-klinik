@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, ListOrdered, Pill } from 'lucide-react';
+import { Clock, ListOrdered, Pill, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
 import EtiketModal from '../../components/pharmacy/EtiketModal';
+import CancelPrescriptionModal from '../../components/common/CancelPrescriptionModal';
 import { formatTimeWIB, formatDateTimeWIB, timeAgo } from '../../utils/dateUtils';
 
 export default function PharmacyPortal({ activeSubTab }) {
@@ -30,6 +31,10 @@ export default function PharmacyPortal({ activeSubTab }) {
   const [dispensing, setDispensing] = useState(false);
   const [actionSuccess, setActionSuccess] = useState(null);
   const [actionError, setActionError] = useState(null);
+
+  // Cancellation Modal
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [rxToCancel, setRxToCancel] = useState(null);
 
   // Low Stock State
   const [lowStockMeds, setLowStockMeds] = useState([]);
@@ -92,10 +97,10 @@ export default function PharmacyPortal({ activeSubTab }) {
       setPrescriptions(prev => [newRx, ...prev.filter(p => p.id !== newRx.id)]);
       if (!selectedRxRef.current) loadRxDetail(newRx.id);
     };
-    const handleStatusChanged = ({ id, status }) => {
-      setPrescriptions(prev => prev.map(p => p.id === id ? { ...p, status } : p));
+    const handleStatusChanged = ({ id, status, cancellation_reason, cancelled_by_name, cancelled_at }) => {
+      setPrescriptions(prev => prev.map(p => p.id === id ? { ...p, status, cancellation_reason, cancelled_by_name, cancelled_at } : p));
       if (selectedRxRef.current && selectedRxRef.current.id === id) {
-        setSelectedRx(prev => ({ ...prev, status }));
+        setSelectedRx(prev => ({ ...prev, status, cancellation_reason, cancelled_by_name, cancelled_at }));
       }
     };
     const handleDispensed = (data) => {
@@ -282,7 +287,8 @@ export default function PharmacyPortal({ activeSubTab }) {
                     { key: 'all', label: 'Semua' },
                     { key: 'pending', label: 'Menunggu' },
                     { key: 'preparing', label: 'Diracik' },
-                    { key: 'completed', label: 'Selesai' }
+                    { key: 'completed', label: 'Selesai' },
+                    { key: 'cancelled', label: 'Batal' }
                   ].map(t => (
                     <button
                       key={t.key}
@@ -302,6 +308,8 @@ export default function PharmacyPortal({ activeSubTab }) {
               <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
                 {loading ? (
                   <div className="p-6 text-center text-xs text-slate-400">Memuat antrean...</div>
+                ) : filteredQueue.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">Tidak ada resep pada status ini.</div>
                 ) : filteredQueue.map(rx => {
                   const isSelected = selectedRx?.id === rx.id;
                   return (
@@ -329,9 +337,11 @@ export default function PharmacyPortal({ activeSubTab }) {
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                             : rx.status === 'preparing'
                             ? 'bg-blue-50 text-blue-800 border-blue-200'
-                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : rx.status === 'completed'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200'
                         }`}>
-                          {rx.status === 'pending' ? 'Menunggu' : rx.status === 'preparing' ? 'Diracik' : 'Selesai'}
+                          {rx.status === 'pending' ? 'Menunggu' : rx.status === 'preparing' ? 'Diracik' : rx.status === 'completed' ? 'Selesai' : 'Batal'}
                         </span>
                       </div>
 
@@ -378,10 +388,41 @@ export default function PharmacyPortal({ activeSubTab }) {
                       </div>
                     </div>
 
-                    <span className="px-2 py-1 bg-slate-100 text-slate-700 rounded font-semibold text-[11px]">
-                      {selectedRx.status === 'pending' ? 'Status: Menunggu' : selectedRx.status === 'preparing' ? 'Status: Sedang Diracik' : 'Status: Selesai'}
+                    <span className={`px-2 py-1 rounded font-semibold text-[11px] border ${
+                      selectedRx.status === 'pending'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : selectedRx.status === 'preparing'
+                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                        : selectedRx.status === 'completed'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                    }`}>
+                      {selectedRx.status === 'pending'
+                        ? 'Status: Menunggu'
+                        : selectedRx.status === 'preparing'
+                        ? 'Status: Sedang Diracik'
+                        : selectedRx.status === 'completed'
+                        ? 'Status: Selesai'
+                        : 'Status: Dibatalkan'}
                     </span>
                   </div>
+
+                  {selectedRx.status === 'cancelled' && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-900 text-xs space-y-1">
+                      <div className="font-bold flex items-center gap-1.5 text-rose-800">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                        Resep Dibatalkan Resmi
+                      </div>
+                      <div>
+                        <span className="font-semibold">Alasan:</span> {selectedRx.cancellation_reason || '-'}
+                      </div>
+                      {selectedRx.cancelled_by_name && (
+                        <div className="text-[11px] text-rose-700">
+                          Dibatalkan oleh: <b>{selectedRx.cancelled_by_name}</b> {selectedRx.cancelled_at ? `pada ${formatDateTimeWIB(selectedRx.cancelled_at)}` : ''}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {selectedRx.allergies && selectedRx.allergies !== 'Tidak Ada' && (
                     <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-900 font-semibold text-[11px]">
@@ -420,7 +461,7 @@ export default function PharmacyPortal({ activeSubTab }) {
                   </div>
 
                   {/* 5 Benar Checklist */}
-                  {selectedRx.status !== 'completed' && (
+                  {selectedRx.status !== 'completed' && selectedRx.status !== 'cancelled' && (
                     <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-slate-800 text-[11px] uppercase">
@@ -462,12 +503,26 @@ export default function PharmacyPortal({ activeSubTab }) {
                     <button
                       type="button"
                       onClick={handleOpenEtiket}
-                      className="w-full sm:w-auto px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg font-semibold text-xs cursor-pointer text-center"
+                      disabled={selectedRx.status === 'cancelled'}
+                      className="w-full sm:w-auto px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg font-semibold text-xs cursor-pointer text-center disabled:opacity-40"
                     >
                       Cetak Etiket Aturan Pakai
                     </button>
 
                     <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
+                      {(selectedRx.status === 'pending' || selectedRx.status === 'preparing') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRxToCancel(selectedRx);
+                            setCancelModalOpen(true);
+                          }}
+                          className="w-full sm:w-auto px-3.5 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 rounded-lg font-semibold text-xs cursor-pointer text-center transition"
+                        >
+                          Batalkan Resep
+                        </button>
+                      )}
+
                       {selectedRx.status === 'pending' && (
                         <button
                           type="button"
@@ -478,7 +533,15 @@ export default function PharmacyPortal({ activeSubTab }) {
                         </button>
                       )}
 
-                      {selectedRx.status !== 'completed' ? (
+                      {selectedRx.status === 'completed' ? (
+                        <span className="w-full sm:w-auto px-3.5 py-2 bg-emerald-100 text-emerald-800 rounded-lg font-semibold text-xs text-center border border-emerald-200">
+                          Obat Telah Diserahkan
+                        </span>
+                      ) : selectedRx.status === 'cancelled' ? (
+                        <span className="w-full sm:w-auto px-3.5 py-2 bg-rose-100 text-rose-800 rounded-lg font-semibold text-xs text-center border border-rose-200">
+                          Resep Dibatalkan
+                        </span>
+                      ) : (
                         <button
                           type="button"
                           onClick={handleDispense}
@@ -487,10 +550,6 @@ export default function PharmacyPortal({ activeSubTab }) {
                         >
                           {dispensing ? 'Memproses...' : 'Konfirmasi Penyerahan & Potong Stok'}
                         </button>
-                      ) : (
-                        <span className="w-full sm:w-auto px-3.5 py-2 bg-emerald-100 text-emerald-800 rounded-lg font-semibold text-xs text-center">
-                          Obat Telah Diserahkan
-                        </span>
                       )}
                     </div>
                   </div>
@@ -692,6 +751,23 @@ export default function PharmacyPortal({ activeSubTab }) {
         isOpen={etiketOpen}
         onClose={() => setEtiketOpen(false)}
         etiketData={etiketData}
+      />
+
+      <CancelPrescriptionModal
+        isOpen={cancelModalOpen}
+        prescription={rxToCancel}
+        onClose={() => {
+          setCancelModalOpen(false);
+          setRxToCancel(null);
+        }}
+        onSuccess={(updated) => {
+          setActionSuccess('Resep berhasil dibatalkan dan alasan audit resmi tersimpan.');
+          loadPrescriptions();
+          if (rxToCancel?.id) {
+            loadRxDetail(rxToCancel.id);
+          }
+          setTimeout(() => setActionSuccess(null), 4000);
+        }}
       />
     </div>
   );

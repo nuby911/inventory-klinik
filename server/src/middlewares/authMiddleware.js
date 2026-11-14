@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const db = require('../config/database');
 
 const DEFAULT_SECRET = 'almedika_secure_clinical_jwt_secret_key_production_2026_salt_911';
 const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_SECRET;
@@ -17,9 +18,19 @@ function requireAuth(req, res, next) {
     const token = authHeader.split(' ')[1];
     try {
       const decoded = jwt.verify(token, JWT_SECRET);
+
+      // Real-time active status & role verification (closes zombie token gap for deactivated staff)
+      const userRow = db.prepare('SELECT id, role, is_active FROM users WHERE id = ?').get(decoded.id);
+      if (!userRow || userRow.is_active === 0) {
+        return res.status(403).json({
+          success: false,
+          message: 'Akses Ditolak (403 Forbidden): Akun Anda telah dinonaktifkan oleh administrator klinik.'
+        });
+      }
+
       req.user = {
-        id: decoded.id,
-        role: String(decoded.role).toLowerCase(),
+        id: userRow.id,
+        role: String(userRow.role).toLowerCase(),
         email: decoded.email,
         name: decoded.name
       };
