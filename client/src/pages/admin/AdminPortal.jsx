@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
 import { generateBatchDefaults, generateMedCode } from './components/AdminZoneConfig';
@@ -18,6 +19,7 @@ export default function AdminPortal({ activeSubTab }) {
   const [batches, setBatches] = useState([]);
   const [kpis, setKpis] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   // Search & Filter State for Catalog
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,6 +47,7 @@ export default function AdminPortal({ activeSubTab }) {
     code: '',
     category: 'padat',
     base_unit: 'Tablet',
+    large_unit_name: 'Box',
     strip_ratio: 10,
     box_ratio: 100,
     rack_location: 'Rak A-01',
@@ -76,6 +79,7 @@ export default function AdminPortal({ activeSubTab }) {
       ...prev,
       category: newCat,
       base_unit: defaultBase,
+      large_unit_name: 'Box',
       strip_ratio: defaultStrip,
       box_ratio: defaultBox,
       rack_location: defaultRack,
@@ -90,6 +94,7 @@ export default function AdminPortal({ activeSubTab }) {
       code: generateMedCode('', 'padat'),
       category: 'padat',
       base_unit: 'Tablet',
+      large_unit_name: 'Box',
       strip_ratio: 10,
       box_ratio: 100,
       rack_location: 'Rak A-01',
@@ -101,15 +106,18 @@ export default function AdminPortal({ activeSubTab }) {
 
   const openEditMedModal = (med) => {
     setEditingMedId(med.id);
-    const boxUnit = med.units?.find(u => u.unit_name.toLowerCase() === 'box');
+    const largeUnit = med.units?.find(
+      u => !u.is_base_unit && u.conversion_ratio > 1 && u.unit_name.toLowerCase() !== 'strip'
+    );
     const stripUnit = med.units?.find(u => u.unit_name.toLowerCase() === 'strip');
     setNewMedForm({
       name: med.name || '',
       code: med.code || '',
       category: med.category || 'padat',
       base_unit: med.base_unit || 'Tablet',
+      large_unit_name: largeUnit ? largeUnit.unit_name : 'Box',
       strip_ratio: stripUnit ? Number(stripUnit.conversion_ratio) : 10,
-      box_ratio: boxUnit ? Number(boxUnit.conversion_ratio) : 100,
+      box_ratio: largeUnit ? Number(largeUnit.conversion_ratio) : 100,
       rack_location: med.rack_location || 'Rak A-01',
       min_stock_alert: med.min_stock_alert || 20,
       contraindications: med.contraindications || ''
@@ -166,7 +174,7 @@ export default function AdminPortal({ activeSubTab }) {
     e.preventDefault();
     if (!selectedMedForRestock) return;
     try {
-      await api.addBatch({
+      const res = await api.addBatch({
         medicine_id: selectedMedForRestock.id,
         batch_number: restockForm.batch_number,
         expired_date: restockForm.expired_date,
@@ -175,9 +183,17 @@ export default function AdminPortal({ activeSubTab }) {
         rack_location: restockForm.rack_location || selectedMedForRestock.rack_location
       });
       setRestockModalOpen(false);
+      setFeedback({
+        type: 'success',
+        message: res?.message || `Stok batch untuk ${selectedMedForRestock.name} berhasil ditambahkan.`
+      });
+      setTimeout(() => setFeedback(null), 4000);
       loadAllData();
     } catch (err) {
-      alert('Gagal menambah batch: ' + err.message);
+      setFeedback({
+        type: 'error',
+        message: 'Gagal menambah batch: ' + err.message
+      });
     }
   };
 
@@ -187,12 +203,13 @@ export default function AdminPortal({ activeSubTab }) {
       const units = [];
       const boxRatio = Number(newMedForm.box_ratio);
       const stripRatio = Number(newMedForm.strip_ratio);
+      const largeUnitName = (newMedForm.large_unit_name || 'Box').trim();
 
       if (newMedForm.category === 'padat') {
-        if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
+        if (boxRatio > 1) units.push({ unit_name: largeUnitName, conversion_ratio: boxRatio });
         if (stripRatio > 1 && stripRatio !== boxRatio) units.push({ unit_name: 'Strip', conversion_ratio: stripRatio });
       } else {
-        if (boxRatio > 1) units.push({ unit_name: 'Box', conversion_ratio: boxRatio });
+        if (boxRatio > 1) units.push({ unit_name: largeUnitName, conversion_ratio: boxRatio });
       }
 
       const payload = {
@@ -212,16 +229,53 @@ export default function AdminPortal({ activeSubTab }) {
         await api.createMedicine(payload);
       }
 
+      const successMsg = editingMedId
+        ? `Master obat '${newMedForm.name}' berhasil diperbarui.`
+        : `Master obat baru '${newMedForm.name}' berhasil didaftarkan.`;
+
       setAddMedModalOpen(false);
       setEditingMedId(null);
+      setFeedback({ type: 'success', message: successMsg });
+      setTimeout(() => setFeedback(null), 4000);
       loadAllData();
     } catch (err) {
-      alert((editingMedId ? 'Gagal memperbarui obat: ' : 'Gagal menambahkan obat: ') + err.message);
+      setFeedback({
+        type: 'error',
+        message: (editingMedId ? 'Gagal memperbarui obat: ' : 'Gagal menambahkan obat: ') + err.message
+      });
     }
   };
 
   return (
     <div className="space-y-4">
+      {/* In-app Feedback Banner */}
+      {feedback && (
+        <div
+          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs font-semibold shadow-2xs ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            )}
+            <span>{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-slate-500 hover:text-slate-800 px-1.5 py-0.5 rounded cursor-pointer font-bold"
+            aria-label="Tutup pemberitahuan"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Live sync progress indicator */}
       {loading && (
         <div className="bg-blue-50 border border-blue-200 text-blue-800 px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-2 animate-pulse shadow-2xs">

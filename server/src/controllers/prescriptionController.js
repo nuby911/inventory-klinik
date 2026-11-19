@@ -529,13 +529,13 @@ function getEtiketData(req, res) {
       const dispensedBatches = batchesByItemId[item.item_id] || [];
       let batchInfo = dispensedBatches.length > 0 ? dispensedBatches[0] : null;
 
-      // Fallback to nearest active batch if not yet dispensed
+      // Fallback to nearest active non-expired batch if not yet dispensed
       if (!batchInfo) {
         batchInfo = db.prepare(`
           SELECT batch_number, expired_date 
           FROM medicine_batches 
-          WHERE medicine_id = ? AND stock_qty > 0 
-          ORDER BY expired_date ASC LIMIT 1
+          WHERE medicine_id = ? AND stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
+          ORDER BY date(expired_date) ASC, id ASC LIMIT 1
         `).get(item.medicine_id);
       }
 

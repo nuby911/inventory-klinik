@@ -96,14 +96,14 @@ export default function ReportRecapView() {
   // Export to CSV
   const handleExportCSV = () => {
     if (!prescriptions.length) {
-      alert('Tidak ada data resep dalam periode ini untuk diekspor.');
+      setErrorMessage('Tidak ada data resep dalam periode ini untuk diekspor.');
       return;
     }
 
     const sanitizeCSV = (val) => {
       if (!val) return '-';
       const str = String(val).trim();
-      if (/^[=+@\-]/.test(str)) {
+      if (/^[=+@-]/.test(str)) {
         return `'${str}`.replace(/"/g, '""');
       }
       return str.replace(/"/g, '""');
@@ -143,30 +143,6 @@ export default function ReportRecapView() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Print Stylesheet Inject */}
-      <style>{`
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          #print-area, #print-area * {
-            visibility: visible;
-          }
-          #print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            padding: 20px;
-            background: white !important;
-            color: black !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-        }
-      `}</style>
-
       {/* Header & Controls Bar */}
       <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs no-print">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -378,20 +354,20 @@ export default function ReportRecapView() {
             </div>
           </div>
 
-          {/* Card 4: Mutasi / Retur Stok */}
+          {/* Card 4: Resep Batal & Prioritas CITO */}
           <div className="bg-white rounded-2xl p-5 border border-[#e2eef6] shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Penyesuaian Stok
+                Resep Batal & Prioritas CITO
               </span>
-              <div className="text-2xl font-black text-amber-600">
-                {metrics.totalAdjustments} <span className="text-xs font-normal text-slate-500">laporan</span>
+              <div className="text-2xl font-black text-rose-600">
+                {metrics.cancelledPrescriptions || 0} <span className="text-xs font-normal text-slate-500">batal</span>
               </div>
               <div className="text-[11px] text-slate-500 font-medium">
-                Total item: <span className="font-semibold text-slate-700">{metrics.totalAdjustedUnits} unit</span>
+                Prioritas CITO: <span className="font-semibold text-slate-700">{metrics.citoPrescriptions || 0} resep</span>
               </div>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
               <Activity className="w-6 h-6" />
             </div>
           </div>

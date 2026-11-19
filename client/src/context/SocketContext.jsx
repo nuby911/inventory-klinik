@@ -1,9 +1,9 @@
 import React, { createContext, useEffect, useState, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './useAuth';
+import { formatTimeWIB } from '../utils/dateUtils';
 
 export const SocketContext = createContext(null);
-import { formatTimeWIB } from '../utils/dateUtils';
 
 export function SocketProvider({ children }) {
   const { currentUser } = useAuth();

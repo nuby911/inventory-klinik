@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { generateBatchDefaults } from './AdminZoneConfig';
 
 export default function RestockBatchModal({
@@ -11,14 +11,32 @@ export default function RestockBatchModal({
   setRestockForm,
   onSubmit
 }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !selectedMed) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg max-w-md w-full overflow-hidden shadow-lg border border-slate-300 text-xs">
+    <div
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="restock-batch-modal-title"
+        className="bg-white rounded-xl max-w-md w-full overflow-hidden shadow-xl border border-slate-200 text-xs animate-in fade-in zoom-in-95 duration-150"
+      >
         <div className="px-4 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <div className="font-bold text-sm text-slate-900">Penerimaan / Restock Batch Obat</div>
+            <div id="restock-batch-modal-title" className="font-bold text-sm text-slate-900">Penerimaan / Restock Batch Obat</div>
             <div className="text-[11px] text-slate-500">Pencatatan nomor batch dan kuantitas stok masuk</div>
           </div>
           <button 

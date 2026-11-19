@@ -11,9 +11,9 @@ const stmtUnitsByMed = db.prepare(`
 const stmtNearestBatches = db.prepare(`
   WITH RankedBatches AS (
     SELECT medicine_id, batch_number, expired_date, stock_qty,
-           ROW_NUMBER() OVER (PARTITION BY medicine_id ORDER BY expired_date ASC) as rn
+           ROW_NUMBER() OVER (PARTITION BY medicine_id ORDER BY date(expired_date) ASC, id ASC) as rn
     FROM medicine_batches
-    WHERE stock_qty > 0
+    WHERE stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
   )
   SELECT medicine_id, batch_number, expired_date, stock_qty
   FROM RankedBatches
@@ -126,7 +126,13 @@ function getMedicines(req, res) {
 function getMedicineById(req, res) {
   try {
     const { id } = req.params;
-    const medicine = db.prepare('SELECT * FROM medicines WHERE id = ?').get(id);
+    const medicine = db.prepare(`
+      SELECT medicine_id as id, code, name, category, base_unit, min_stock_alert,
+             rack_location, contraindications, bpom_nie, barcode,
+             sellable_stock as total_stock, sellable_stock, expired_stock, physical_stock
+      FROM v_medicine_sellable_stock
+      WHERE medicine_id = ?
+    `).get(id);
     if (!medicine) {
       return res.status(404).json({ success: false, message: 'Obat tidak ditemukan' });
     }
@@ -225,7 +231,7 @@ function createMedicine(req, res) {
 
 function getKpiStats(req, res) {
   try {
-    const allMeds = db.prepare('SELECT id, total_stock, min_stock_alert FROM medicines').all();
+    const allMeds = db.prepare('SELECT medicine_id as id, sellable_stock as total_stock, min_stock_alert FROM v_medicine_sellable_stock').all();
     const totalMedicines = allMeds.length;
 
     let safeStock = 0;
@@ -242,11 +248,13 @@ function getKpiStats(req, res) {
       }
     }
 
-    // Critical near-expiry batches (< 60 days)
+    // Critical near-expiry active batches (0 to 60 days ahead)
     const criticalBatches = db.prepare(`
       SELECT COUNT(*) as count 
       FROM medicine_batches 
-      WHERE stock_qty > 0 AND date(expired_date) <= date('now', '+7 hours', '+60 days')
+      WHERE stock_qty > 0
+        AND date(expired_date) >= date('now', '+7 hours')
+        AND date(expired_date) <= date('now', '+7 hours', '+60 days')
     `).get().count;
 
     res.json({

@@ -104,17 +104,28 @@ export default function MedicineCatalogTab({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between pt-1 gap-2">
               <div className="text-[10px] text-slate-400 font-mono">
                 Total: {med.total_stock} {med.base_unit}
               </div>
-              <button
-                type="button"
-                onClick={() => openRestock(med)}
-                className="px-3 py-1 bg-white hover:bg-slate-100 text-[#155ea3] border border-[#155ea3]/30 rounded-lg text-xs font-semibold cursor-pointer"
-              >
-                + Restock
-              </button>
+              <div className="flex items-center gap-1.5">
+                {openEditMedModal && (
+                  <button
+                    type="button"
+                    onClick={() => openEditMedModal(med)}
+                    className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold cursor-pointer active:scale-95 transition-transform"
+                  >
+                    Edit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openRestock(med)}
+                  className="px-3 py-1.5 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-lg text-xs font-semibold cursor-pointer shadow-2xs active:scale-95 transition-transform"
+                >
+                  + Restock
+                </button>
+              </div>
             </div>
           </div>
         ))}

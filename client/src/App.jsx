@@ -280,7 +280,7 @@ function MainApp() {
                 key={item.id}
                 type="button"
                 onClick={() => handleTabChange(item.id)}
-                className={`flex flex-col items-center justify-center flex-1 py-1 px-0.5 rounded-xl transition-all cursor-pointer relative ${
+                className={`flex flex-col items-center justify-center flex-1 py-1 px-0.5 rounded-xl transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] cursor-pointer relative ${
                   isActive 
                     ? 'text-[#155ea3] font-bold' 
                     : 'text-slate-500 hover:text-slate-800 font-medium'

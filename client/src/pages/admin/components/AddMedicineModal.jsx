@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pill, Package, Boxes, Layers, Plus, X } from 'lucide-react';
 import { generateMedCode } from './AdminZoneConfig';
 
@@ -11,11 +11,29 @@ export default function AddMedicineModal({
   onSubmit,
   isEditing = false
 }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[92vh] my-auto text-xs">
+    <div
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-medicine-modal-title"
+        className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[92vh] my-auto text-xs"
+      >
         {/* Modal Header */}
         <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
@@ -25,7 +43,7 @@ export default function AddMedicineModal({
               <Pill className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-slate-900">
+              <h3 id="add-medicine-modal-title" className="font-bold text-sm text-slate-900">
                 {isEditing ? 'Edit Data Master Obat' : 'Pendaftaran Master Obat Baru'}
               </h3>
               <p className="text-[11px] text-slate-500">

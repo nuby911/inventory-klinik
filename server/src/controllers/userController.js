@@ -178,7 +178,7 @@ function toggleUserStatus(req, res) {
 
     // Safeguard: cannot deactivate the last active admin
     if (user.role === 'admin' && (is_active === 0 || is_active === false)) {
-      const remainingAdmins = db.prepare('SELECT COUNT(*) as count FROM users WHERE role = "admin" AND is_active = 1 AND id != ?').get(id);
+      const remainingAdmins = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?").get(id);
       if (remainingAdmins.count === 0) {
         return res.status(400).json({
           success: false,

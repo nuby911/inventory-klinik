@@ -224,7 +224,7 @@ export default function Sidebar({ activeSubTab, setActiveSubTab, mobileOpen, set
                         setActiveSubTab(item.id);
                         setMobileOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all duration-150 cursor-pointer text-left ${
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] cursor-pointer text-left ${
                         isActive
                           ? 'bg-[#155ea3] text-white font-semibold shadow-md shadow-blue-900/20 ring-1 ring-white/20'
                           : 'text-slate-600 hover:bg-[#eef5fc] hover:text-[#155ea3] font-medium'

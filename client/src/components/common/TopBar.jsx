@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Search, 
   Bell, 
@@ -14,11 +14,36 @@ import ChangePasswordModal from './ChangePasswordModal';
 
 export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }) {
   const { currentUser, logout } = useAuth();
-  const { incomingAlert, setIncomingAlert } = useSocket();
+  const { incomingAlert, setIncomingAlert, isConnected } = useSocket();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const searchContainerRef = useRef(null);
+  const notifContainerRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setShowSearchDropdown(false);
+      }
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setShowNotifications(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowSearchDropdown(false);
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const roleShortcuts = {
     dokter: [
@@ -187,7 +212,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           </button>
 
           {/* Pill-shaped Search Box with Quick Navigation Dropdown */}
-          <div className="relative w-full max-w-xs hidden sm:block">
+          <div ref={searchContainerRef} className="relative w-full max-w-xs hidden sm:block">
             <Search className="w-3.5 h-3.5 text-white/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -203,7 +228,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
 
             {/* Quick Navigation Dropdown */}
             {showSearchDropdown && matchingShortcuts.length > 0 && (
-              <div className="absolute left-0 top-full mt-2 w-72 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="origin-top-left absolute left-0 top-full mt-2 w-72 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                   Pintasan Menu ({matchingShortcuts.length})
                 </div>
@@ -231,52 +256,56 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
 
         {/* Right: Notifications & User Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 relative">
-          <button 
-            type="button"
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition cursor-pointer relative"
-            title="Pemberitahuan Sistem"
-          >
-            <Bell className="w-4 h-4" />
-            <span className={`absolute top-1 right-1 w-2 h-2 rounded-full ${incomingAlert ? 'bg-amber-400 ring-2 ring-white animate-ping' : 'bg-emerald-400 ring-2 ring-[#0f3d6b]'}`} />
-          </button>
+          <div ref={notifContainerRef} className="relative">
+            <button 
+              type="button"
+              onClick={() => setShowNotifications(!showNotifications)}
+              className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition cursor-pointer relative"
+              title="Pemberitahuan Sistem"
+            >
+              <Bell className="w-4 h-4" />
+              <span className={`absolute top-1 right-1 w-2 h-2 rounded-full ${incomingAlert ? 'bg-amber-400 ring-2 ring-white animate-ping' : isConnected ? 'bg-emerald-400 ring-2 ring-[#0f3d6b]' : 'bg-rose-400 ring-2 ring-[#0f3d6b]'}`} />
+            </button>
 
-          {/* Notifications Popover */}
-          {showNotifications && (
-            <div className="absolute right-0 top-12 w-80 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-3 text-xs text-slate-800 animate-in fade-in zoom-in-95">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="font-bold text-slate-900">Pemberitahuan Sistem</span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">
-                  Real-Time Live
-                </span>
-              </div>
-              <div className="py-2.5 space-y-2">
-                {incomingAlert ? (
-                  <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-xs">{incomingAlert.title || 'Resep Baru Masuk'}</div>
-                      <div className="text-[11px] text-blue-700 mt-0.5">{incomingAlert.message || incomingAlert.text}</div>
+            {/* Notifications Popover */}
+            {showNotifications && (
+              <div className="origin-top-right absolute right-0 top-12 w-80 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-3 text-xs text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <span className="font-bold text-slate-900">Pemberitahuan Sistem</span>
+                  <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">
+                    Real-Time Live
+                  </span>
+                </div>
+                <div className="py-2.5 space-y-2">
+                  {incomingAlert ? (
+                    <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-xs">{incomingAlert.title || 'Resep Baru Masuk'}</div>
+                        <div className="text-[11px] text-blue-700 mt-0.5">{incomingAlert.message || incomingAlert.text}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIncomingAlert(null)}
+                        className="text-blue-500 hover:text-blue-800 font-bold"
+                      >
+                        ×
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setIncomingAlert(null)}
-                      className="text-blue-500 hover:text-blue-800 font-bold"
-                    >
-                      ×
-                    </button>
+                  ) : (
+                    <div className="p-3 bg-slate-50 rounded-lg text-center text-slate-500 text-[11px]">
+                      Semua sistem klinik berjalan normal. Tidak ada insiden aktif.
+                    </div>
+                  )}
+                  <div className="text-[10px] text-slate-400 flex items-center justify-between pt-1">
+                    <span>Sinkronisasi WebSocket</span>
+                    <span className={`font-mono font-semibold ${isConnected ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {isConnected ? 'Tersambung (WIB)' : 'Terputus'}
+                    </span>
                   </div>
-                ) : (
-                  <div className="p-3 bg-slate-50 rounded-lg text-center text-slate-500 text-[11px]">
-                    Semua sistem klinik berjalan normal. Tidak ada insiden aktif.
-                  </div>
-                )}
-                <div className="text-[10px] text-slate-400 flex items-center justify-between pt-1">
-                  <span>Sinkronisasi WebSocket</span>
-                  <span className="font-mono text-emerald-600 font-semibold">Tersambung (WIB)</span>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 bg-black/20 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border border-white/20 backdrop-blur-xs">
             <span className="text-xs font-bold text-white max-w-[70px] sm:max-w-none truncate">{currentUser?.name}</span>

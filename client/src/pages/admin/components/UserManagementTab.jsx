@@ -7,7 +7,6 @@ import {
   ShieldCheck, 
   ShieldAlert, 
   CheckCircle2, 
-  XCircle, 
   AlertCircle,
   FileBadge,
   Phone,
@@ -181,6 +180,18 @@ export default function UserManagementTab() {
         </div>
       )}
 
+      {error && (
+        <div className="flex items-center justify-between p-3.5 rounded-xl border bg-rose-50 text-rose-800 border-rose-200 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError(null)} className="text-rose-400 hover:text-rose-600 cursor-pointer">
+            &times;
+          </button>
+        </div>
+      )}
+
       {/* Overview Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center justify-between">
@@ -286,6 +297,18 @@ export default function UserManagementTab() {
               </button>
             </div>
 
+            {/* Status Filter */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter Status Akun"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-[#155ea3] cursor-pointer"
+            >
+              <option value="ALL">Semua Status</option>
+              <option value="active">Aktif</option>
+              <option value="inactive">Dinonaktifkan</option>
+            </select>
+
             {/* Refresh Button */}
             <button
               type="button"
@@ -309,8 +332,107 @@ export default function UserManagementTab() {
           </div>
         </div>
 
-        {/* Table Content */}
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="divide-y divide-slate-100 sm:hidden">
+          {loading && users.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs">
+              <div className="w-6 h-6 border-2 border-[#155ea3] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+              <span>Memuat data pengguna klinik...</span>
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs px-4">
+              <Users className="w-7 h-7 text-slate-300 mx-auto mb-2" />
+              <p className="font-semibold text-slate-600">Tidak ada data staf yang cocok</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Coba ubah kata kunci pencarian atau filter role/status.</p>
+            </div>
+          ) : (
+            filteredUsers.map((u) => {
+              const roleBadge = getRoleBadge(u.role);
+              const isCurrent = currentUser?.id === u.id;
+              const isActive = u.is_active !== 0;
+
+              return (
+                <div key={u.id} className="p-4 space-y-3 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                        u.role === 'dokter'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : u.role === 'apoteker'
+                          ? 'bg-teal-100 text-teal-800'
+                          : 'bg-blue-100 text-[#155ea3]'
+                      }`}>
+                        {getInitials(u.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                          <span className="truncate">{u.name}</span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded-md">
+                              Anda
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono truncate">{u.email}</div>
+                      </div>
+                    </div>
+
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider shrink-0 ${roleBadge.bg}`}>
+                      {roleBadge.label}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5 space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Izin Praktik:</span>
+                      <span className="font-mono font-semibold text-slate-700 truncate">
+                        {u.sip_number || 'Belum disetel'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Telepon:</span>
+                      <span className="text-slate-700">{u.phone || '-'}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Status Akun:</span>
+                      <span className={`inline-flex items-center gap-1.5 font-semibold ${isActive ? 'text-emerald-700' : 'text-slate-500'}`}>
+                        <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        {isActive ? 'Aktif' : 'Dinonaktifkan'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(u)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
+                    >
+                      Edit Staf
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isCurrent}
+                      onClick={() => setConfirmToggle(u)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border active:scale-95 transition-transform ${
+                        isCurrent
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                          : isActive
+                          ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 cursor-pointer'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 cursor-pointer'
+                      }`}
+                    >
+                      {isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table Content */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/75 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">

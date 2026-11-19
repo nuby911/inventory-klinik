@@ -1,9 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Printer, Tag } from 'lucide-react';
 import { formatDateID } from '../../utils/dateUtils';
 
 export default function EtiketModal({ isOpen, onClose, etiketData }) {
   const [filterType, setFilterType] = useState('all');
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !etiketData) return null;
 
@@ -18,8 +26,18 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="etiket-modal-title"
+        className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]"
+      >
         {/* Modal Header */}
         <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -27,7 +45,7 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
               <Tag className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-slate-900">Cetak Etiket Aturan Pakai</h3>
+              <h3 id="etiket-modal-title" className="font-bold text-sm text-slate-900">Cetak Etiket Aturan Pakai</h3>
               <p className="text-[11px] text-slate-500">Standar Permenkes No. 73 (Etiket Putih & Etiket Biru)</p>
             </div>
           </div>

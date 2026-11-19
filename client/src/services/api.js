@@ -44,6 +44,23 @@ async function request(endpoint, options = {}) {
         errorMsg = `Server error (${response.status}): ${text.slice(0, 80)}`;
       }
     }
+
+    if (
+      !endpoint.startsWith('/auth/login') &&
+      (response.status === 401 ||
+        (response.status === 403 && errorMsg.toLowerCase().includes('dinonaktifkan')))
+    ) {
+      try {
+        sessionStorage.removeItem('almedika_user');
+        localStorage.removeItem('almedika_user');
+      } catch {
+        // silent
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('almedika:unauthorized'));
+      }
+    }
+
     throw new Error(errorMsg);
   }
 

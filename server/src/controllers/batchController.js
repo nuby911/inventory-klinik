@@ -86,11 +86,19 @@ function addBatch(req, res) {
     }
 
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(expired_date) || isNaN(Date.parse(expired_date))) {
-      return res.status(400).json({ success: false, message: 'Format tanggal kedaluwarsa tidak valid (gunakan format YYYY-MM-DD)' });
+    const parsedDate = new Date(`${expired_date}T00:00:00.000Z`);
+    if (
+      !dateRegex.test(expired_date) ||
+      isNaN(parsedDate.getTime()) ||
+      !parsedDate.toISOString().startsWith(expired_date)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Format atau tanggal kalender kedaluwarsa tidak valid (gunakan format YYYY-MM-DD yang sah)'
+      });
     }
 
-    const expTime = new Date(expired_date).getTime();
+    const expTime = parsedDate.getTime();
     if (expTime <= Date.now()) {
       return res.status(400).json({
         success: false,

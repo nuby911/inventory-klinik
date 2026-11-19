@@ -66,7 +66,7 @@ function seedDatabase() {
     insertUnit.run(m1, 'Butir', 1, 1);
 
     // Batches Paracetamol
-    const b1_1 = insertBatch.run(m1, 'BCH-PCT-2025A', '2026-10-14', 150, 'Rak A-03', 'Kimia Farma Trading').lastInsertRowid; // Exp dekat!
+    const b1_1 = insertBatch.run(m1, 'BCH-PCT-2025A', '2026-12-20', 150, 'Rak A-03', 'Kimia Farma Trading').lastInsertRowid; // Exp dekat!
     const b1_2 = insertBatch.run(m1, 'BCH-PCT-2026B', '2027-04-20', 500, 'Rak A-03', 'Kimia Farma Trading').lastInsertRowid;
     const b1_3 = insertBatch.run(m1, 'BCH-PCT-2027C', '2027-11-30', 800, 'Rak A-03', 'Anugrah Argon Medica').lastInsertRowid;
 
@@ -77,7 +77,7 @@ function seedDatabase() {
     insertUnit.run(m2, 'Butir', 1, 1);
 
     // Batches Amoxicillin
-    const b2_1 = insertBatch.run(m2, 'BCH-AMX-2025D', '2026-10-25', 80, 'Rak B-01', 'Enseval Putera Megatrading').lastInsertRowid; // Kritis < 60 hari
+    const b2_1 = insertBatch.run(m2, 'BCH-AMX-2025D', '2026-12-28', 80, 'Rak B-01', 'Enseval Putera Megatrading').lastInsertRowid; // Kritis < 60 hari
     const b2_2 = insertBatch.run(m2, 'BCH-AMX-2026A', '2027-08-15', 400, 'Rak B-01', 'Enseval Putera Megatrading').lastInsertRowid;
 
     // 3.3 Cefixime 100mg
@@ -92,7 +92,7 @@ function seedDatabase() {
     insertUnit.run(m4, 'Box', 100, 0);
     insertUnit.run(m4, 'Strip', 10, 0);
     insertUnit.run(m4, 'Butir', 1, 1);
-    insertBatch.run(m4, 'BCH-CTZ-2025X', '2026-11-05', 40, 'Rak A-05', 'Kimia Farma Trading');
+    insertBatch.run(m4, 'BCH-CTZ-2025X', '2027-01-05', 40, 'Rak A-05', 'Kimia Farma Trading');
 
     // 3.5 Ibuprofen Sirup 100mg/5ml
     const m5 = insertMedicine.run('MED-IBU-SYR', 'Ibuprofen Sirup 100mg/5ml', 'cair', 'Botol', 35, 10, 'Rak C-02', 'Tukak Lambung Berat').lastInsertRowid;
@@ -104,7 +104,7 @@ function seedDatabase() {
     const m6 = insertMedicine.run('MED-AMB-SYR', 'Ambroxol Sirup 15mg/5ml', 'cair', 'Botol', 12, 15, 'Rak C-03', 'Hipersensitivitas').lastInsertRowid; // Kritis ED & stok menipis
     insertUnit.run(m6, 'Karton', 30, 0);
     insertUnit.run(m6, 'Botol', 1, 1);
-    const b6_1 = insertBatch.run(m6, 'BCH-AMB-2025Z', '2026-10-02', 12, 'Rak C-03', 'Tempo Scan Pacific').lastInsertRowid;
+    const b6_1 = insertBatch.run(m6, 'BCH-AMB-2025Z', '2026-12-15', 12, 'Rak C-03', 'Tempo Scan Pacific').lastInsertRowid;
 
     // 3.7 Hydrocortisone Salep 2.5%
     const m7 = insertMedicine.run('MED-HYD-CRM', 'Hydrocortisone Krim 2.5%', 'salep', 'Tube', 28, 10, 'Rak D-01', 'Infeksi Jamur Topikal').lastInsertRowid;

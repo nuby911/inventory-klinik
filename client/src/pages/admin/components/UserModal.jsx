@@ -5,7 +5,6 @@ import {
   UserCheck, 
   Mail, 
   Phone, 
-  Shield, 
   Lock, 
   FileBadge, 
   AlertCircle,

@@ -1,4 +1,4 @@
-import React, { createContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useState, useMemo, useCallback, useEffect } from 'react';
 import { api } from '../services/api';
 
 export const AuthContext = createContext(null);
@@ -50,6 +50,14 @@ export function AuthProvider({ children }) {
     } catch {}
     window.history.replaceState(null, '', '/login');
   }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logout();
+    };
+    window.addEventListener('almedika:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('almedika:unauthorized', handleUnauthorized);
+  }, [logout]);
 
   const contextValue = useMemo(() => ({
     currentUser,

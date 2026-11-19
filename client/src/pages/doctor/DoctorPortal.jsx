@@ -5,20 +5,7 @@ import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
 import CancelPrescriptionModal from '../../components/common/CancelPrescriptionModal';
 import { formatDateTimeWIB, timeAgo } from '../../utils/dateUtils';
-
-// Calculate age from birth date string (e.g. '1984-03-12')
-function calculateAge(birthDateStr) {
-  if (!birthDateStr) return null;
-  const birth = new Date(birthDateStr);
-  if (isNaN(birth.getTime())) return null;
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const monthDiff = today.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
-  return age;
-}
+import { calculateAge, checkAllergyConflict } from '../../utils/clinicalUtils';
 
 export default function DoctorPortal({ activeSubTab }) {
   const { currentUser } = useAuth();
@@ -51,25 +38,7 @@ export default function DoctorPortal({ activeSubTab }) {
   const [prescriptionType, setPrescriptionType] = useState('standard');
   const [isCito, setIsCito] = useState(false);
   const [doctorMobileTab, setDoctorMobileTab] = useState('catalog'); // 'catalog' | 'pad' for mobile (< lg)
-  const [prescriptionItems, setPrescriptionItems] = useState([
-    {
-      medicine_id: 1,
-      medicine_name: 'Paracetamol 500mg',
-      medicine_code: 'MED-PCT-500',
-      base_unit: 'Butir',
-      unit_selected: 'Strip',
-      conversion_ratio: 10,
-      quantity_input: 2,
-      quantity_base_unit: 20,
-      dosage_instruction: '3 x 1 Tablet Sehari Sesudah Makan',
-      notes: 'Bila demam > 38.5 C',
-      availableUnits: [
-        { unit_name: 'Box', conversion_ratio: 100 },
-        { unit_name: 'Strip', conversion_ratio: 10 },
-        { unit_name: 'Butir', conversion_ratio: 1 }
-      ]
-    }
-  ]);
+  const [prescriptionItems, setPrescriptionItems] = useState([]);
 
   // Racikan
   const [racikanName, setRacikanName] = useState('Puyer Batuk & Demam');
@@ -127,7 +96,10 @@ export default function DoctorPortal({ activeSubTab }) {
     try {
       setLoadingHistory(true);
       const res = await api.getPrescriptions();
-      setHistoryPrescriptions(res.data);
+      const doctorRxOnly = (res.data || []).filter(
+        rx => rx.prescription_type !== 'otc' && rx.doctor_role !== 'apoteker' && !rx.prescription_code?.startsWith('APT-')
+      );
+      setHistoryPrescriptions(doctorRxOnly);
     } catch (e) {
       console.error(e);
     } finally {
@@ -174,6 +146,16 @@ export default function DoctorPortal({ activeSubTab }) {
     loadDoctorHistory();
   }, [loadPatients, loadMedicines, loadDoctorHistory]);
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && newPatientModalOpen && !isCreatingPatient) {
+        setNewPatientModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [newPatientModalOpen, isCreatingPatient]);
+
   // Listen to live prescription status and stock changes
   useEffect(() => {
     if (!socket) return;
@@ -198,32 +180,7 @@ export default function DoctorPortal({ activeSubTab }) {
   }, [socket, loadDoctorHistory, loadMedicines]);
 
   const isContraindicated = (med) => {
-    if (!selectedPatient || !selectedPatient.allergies || !med.contraindications) return false;
-    const patientAllergy = selectedPatient.allergies.toLowerCase().trim();
-    if (!patientAllergy || patientAllergy === 'tidak ada' || patientAllergy === 'none' || patientAllergy === '-') {
-      return false;
-    }
-    const patientTokens = patientAllergy
-      .split(/[,/;|]+/)
-      .map(s => s.trim())
-      .filter(Boolean);
-    const contraTokens = med.contraindications
-      .toLowerCase()
-      .split(/[,/;|]+/)
-      .map(s => s.trim())
-      .filter(Boolean);
-
-    for (const pt of patientTokens) {
-      for (const ct of contraTokens) {
-        if (pt === ct) return true;
-        const cleanPt = pt.replace(/\b(alergi|golongan|obat|terhadap)\b/g, '').trim();
-        const cleanCt = ct.replace(/\b(alergi|golongan|obat|terhadap)\b/g, '').trim();
-        if (cleanPt && cleanCt) {
-          if (cleanPt.includes(cleanCt) || cleanCt.includes(cleanPt)) return true;
-        }
-      }
-    }
-    return false;
+    return checkAllergyConflict(selectedPatient?.allergies, med.contraindications);
   };
 
   const handleAddMedicine = (med) => {
@@ -324,7 +281,8 @@ export default function DoctorPortal({ activeSubTab }) {
       };
 
       const res = await api.createPrescription(payload);
-      setActionSuccess(`E-Resep ${res.data.prescription_code} berhasil dikirim ke antrean apotek.`);
+      const warningText = res.warnings?.length ? ` (Peringatan: ${res.warnings.join(' | ')})` : '';
+      setActionSuccess(`E-Resep ${res.data.prescription_code} berhasil dikirim ke antrean apotek.${warningText}`);
       setPrescriptionItems([]);
       setDoctorNotes('');
       setIsCito(false);
@@ -412,23 +370,20 @@ export default function DoctorPortal({ activeSubTab }) {
                   <select
                     value={selectedPatient?.id || ''}
                     onChange={(e) => {
-                      if (e.target.value === 'NEW_PATIENT') {
-                        setNewPatientModalOpen(true);
-                        return;
-                      }
                       const p = patients.find(x => x.id === Number(e.target.value));
                       if (p) setSelectedPatient(p);
                     }}
                     className="bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 font-medium text-xs focus:outline-hidden focus:border-[#155ea3] flex-1 sm:max-w-[180px]"
                   >
-                    <option value="NEW_PATIENT" className="font-bold text-[#155ea3]">
-                      + Ketik / Tambah Pasien Baru...
-                    </option>
-                    {filteredPatients.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.medical_record_number})
-                      </option>
-                    ))}
+                    {filteredPatients.length === 0 ? (
+                      <option value="">Pasien tidak ditemukan</option>
+                    ) : (
+                      filteredPatients.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.medical_record_number})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
               </div>
@@ -507,8 +462,8 @@ export default function DoctorPortal({ activeSubTab }) {
                   className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-500"
                 />
 
-                <div className="flex items-center gap-1">
-                  {['Semua', 'padat', 'cair', 'salep'].map(cat => (
+                <div className="flex items-center gap-1 flex-wrap">
+                  {['Semua', 'padat', 'cair', 'salep', 'injeksi'].map(cat => (
                     <button
                       key={cat}
                       onClick={() => setSelectedCategory(cat)}
@@ -518,7 +473,7 @@ export default function DoctorPortal({ activeSubTab }) {
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      {cat === 'Semua' ? 'Semua' : cat === 'padat' ? 'Tablet' : cat === 'cair' ? 'Sirup' : 'Salep'}
+                      {cat === 'Semua' ? 'Semua' : cat === 'padat' ? 'Tablet' : cat === 'cair' ? 'Sirup' : cat === 'salep' ? 'Salep' : 'Injeksi'}
                     </button>
                   ))}
                 </div>
@@ -529,22 +484,34 @@ export default function DoctorPortal({ activeSubTab }) {
                   <div className="p-6 text-center text-xs text-slate-400">Memuat obat...</div>
                 ) : filteredMeds.map(med => {
                   const contra = isContraindicated(med);
+                  const selectedItem = prescriptionItems.find(i => i.medicine_id === med.id);
                   return (
                     <div
                       key={med.id}
                       className={`bg-white rounded-lg p-3 border text-xs transition ${
-                        contra ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 hover:border-slate-400'
+                        contra
+                          ? 'border-rose-300 bg-rose-50/40'
+                          : selectedItem
+                          ? 'border-[#155ea3]/50 bg-blue-50/20'
+                          : 'border-slate-200 hover:border-slate-400'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="font-bold text-slate-900">{med.name}</div>
+                          <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                            <span>{med.name}</span>
+                            {selectedItem && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#155ea3] border border-blue-200 text-[10px] font-bold">
+                                ✓ Terpilih ({selectedItem.quantity_input} {selectedItem.unit_selected})
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             <span className="font-mono">{med.code}</span> • Lokasi: {med.rack_location || 'Rak Utama'}
                           </div>
                         </div>
 
-                        <span className="font-semibold text-[11px] text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="font-semibold text-[11px] text-slate-700 bg-slate-100 px-2 py-0.5 rounded shrink-0">
                           {med.total_stock} {med.base_unit}
                         </span>
                       </div>
@@ -564,9 +531,13 @@ export default function DoctorPortal({ activeSubTab }) {
                           <button
                             type="button"
                             onClick={() => handleAddMedicine(med)}
-                            className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded font-medium cursor-pointer transition text-xs"
+                            className={`px-2.5 py-1 rounded font-medium cursor-pointer transition text-xs active:scale-95 ${
+                              selectedItem
+                                ? 'bg-[#155ea3] hover:bg-[#0f3d6b] text-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-white'
+                            }`}
                           >
-                            Pilih
+                            {selectedItem ? '+ Tambah Lagi' : 'Pilih'}
                           </button>
                         )}
                       </div>
@@ -739,7 +710,7 @@ export default function DoctorPortal({ activeSubTab }) {
                               <button
                                 type="button"
                                 onClick={() => handleQtyChange(idx, -1)}
-                                className="px-2 py-1 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                                className="w-9 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition-transform cursor-pointer font-bold"
                               >
                                 -
                               </button>
@@ -762,7 +733,7 @@ export default function DoctorPortal({ activeSubTab }) {
                               <button
                                 type="button"
                                 onClick={() => handleQtyChange(idx, 1)}
-                                className="px-2 py-1 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                                className="w-9 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition-transform cursor-pointer font-bold"
                               >
                                 +
                               </button>
@@ -911,7 +882,7 @@ export default function DoctorPortal({ activeSubTab }) {
                     }`}>
                       {rx.status === 'pending' ? 'Menunggu di Apotek' : rx.status === 'preparing' ? 'Sedang Diracik' : rx.status === 'completed' ? 'Selesai' : 'Dibatalkan'}
                     </span>
-                    {rx.status === 'pending' && (
+                    {rx.status === 'pending' && (!currentUser?.id || rx.doctor_id === currentUser.id) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1009,7 +980,7 @@ export default function DoctorPortal({ activeSubTab }) {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right">
-                      {rx.status === 'pending' ? (
+                      {rx.status === 'pending' && (!currentUser?.id || rx.doctor_id === currentUser.id) ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -1048,7 +1019,55 @@ export default function DoctorPortal({ activeSubTab }) {
             />
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card View */}
+          <div className="divide-y divide-slate-100 sm:hidden">
+            {filteredMeds.length === 0 ? (
+              <div className="py-8 text-center text-slate-400 text-xs">
+                Tidak ada obat yang cocok dengan pencarian.
+              </div>
+            ) : (
+              filteredMeds.map(m => (
+                <div key={m.id} className="py-3 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">{m.name}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono">{m.code}</span>
+                        <span>•</span>
+                        <span className="uppercase font-semibold">{m.category}</span>
+                        <span>•</span>
+                        <span>{m.rack_location || 'Rak Utama'}</span>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
+                      m.stockStatus === 'Aman'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : m.stockStatus === 'Menipis'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                    }`}>
+                      {m.stockStatus}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Stok Fisik:</span>
+                      <span className="font-bold text-slate-800">{m.breakdownText} ({m.total_stock} {m.base_unit})</span>
+                    </div>
+                    {m.contraindications && (
+                      <div className="text-rose-700 font-medium">
+                        Kontraindikasi: {m.contraindications}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-[10px] border-y border-slate-200">
                 <tr>
@@ -1100,8 +1119,20 @@ export default function DoctorPortal({ activeSubTab }) {
 
       {/* Modal Input Pasien Baru */}
       {newPatientModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isCreatingPatient) {
+              setNewPatientModalOpen(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-patient-modal-title"
+            className="bg-white rounded-xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]"
+          >
             {/* Modal Header */}
             <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -1109,7 +1140,7 @@ export default function DoctorPortal({ activeSubTab }) {
                   <UserPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">Input / Daftarkan Pasien Baru</h3>
+                  <h3 id="new-patient-modal-title" className="font-bold text-sm text-slate-900">Input / Daftarkan Pasien Baru</h3>
                   <p className="text-[11px] text-slate-500">Masukkan data identitas pasien untuk memulai peresepan</p>
                 </div>
               </div>

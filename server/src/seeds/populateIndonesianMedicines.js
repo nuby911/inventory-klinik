@@ -787,15 +787,8 @@ function populateIndonesianMedicines() {
 
   const updateMed = db.prepare(`
     UPDATE medicines SET 
-      name = ?, 
-      category = ?, 
-      base_unit = ?, 
-      total_stock = ?, 
-      min_stock_alert = ?, 
-      rack_location = ?, 
-      contraindications = ?, 
-      bpom_nie = ?, 
-      barcode = ?
+      bpom_nie = COALESCE(NULLIF(bpom_nie, ''), ?),
+      barcode = COALESCE(NULLIF(barcode, ''), ?)
     WHERE code = ?
   `);
 
@@ -822,15 +815,8 @@ function populateIndonesianMedicines() {
 
       if (existing) {
         updateMed.run(
-          med.name,
-          med.category,
-          med.base_unit,
-          med.total_stock,
-          med.min_stock_alert,
-          med.rack_location,
-          med.contraindications,
-          med.bpom_nie,
-          med.barcode,
+          med.bpom_nie || null,
+          med.barcode || null,
           med.code
         );
         medId = existing.id;
@@ -875,6 +861,19 @@ function populateIndonesianMedicines() {
         }
       }
     }
+
+    // Reconcile master total_stock with actual sum of batches
+    db.prepare(`
+      UPDATE medicines
+      SET total_stock = (
+        SELECT COALESCE(SUM(b.stock_qty), 0)
+        FROM medicine_batches b
+        WHERE b.medicine_id = medicines.id
+      )
+      WHERE EXISTS (
+        SELECT 1 FROM medicine_batches b WHERE b.medicine_id = medicines.id
+      )
+    `).run();
 
     return { addedCount, updatedCount };
   });

@@ -15,19 +15,7 @@ import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
 import EtiketModal from './EtiketModal';
-
-function calculateAge(birthDateStr) {
-  if (!birthDateStr) return null;
-  const birth = new Date(birthDateStr);
-  if (isNaN(birth.getTime())) return null;
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const monthDiff = today.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
-  return age;
-}
+import { calculateAge, checkAllergyConflict } from '../../utils/clinicalUtils';
 
 const OTC_SIGNA_PRESETS = [
   '3 x 1 Tablet Sesudah Makan',
@@ -131,23 +119,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
     : (walkinAllergies || 'Tidak Ada');
 
   const isContraindicated = (med) => {
-    if (!currentAllergies || currentAllergies === 'Tidak Ada' || currentAllergies === '-' || !med.contraindications) {
-      return false;
-    }
-    const allergyTokens = currentAllergies.toLowerCase().split(/[,/;|]+/).map(s => s.trim()).filter(Boolean);
-    const contraTokens = med.contraindications.toLowerCase().split(/[,/;|]+/).map(s => s.trim()).filter(Boolean);
-
-    for (const at of allergyTokens) {
-      for (const ct of contraTokens) {
-        if (at === ct) return true;
-        const cleanAt = at.replace(/\b(alergi|golongan|obat|terhadap)\b/g, '').trim();
-        const cleanCt = ct.replace(/\b(alergi|golongan|obat|terhadap)\b/g, '').trim();
-        if (cleanAt && cleanCt && (cleanAt.includes(cleanCt) || cleanCt.includes(cleanAt))) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return checkAllergyConflict(currentAllergies, med.contraindications);
   };
 
   const handleAddMedicine = (med) => {
@@ -603,7 +575,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
 
             {/* Category pills */}
             <div className="flex items-center gap-1 flex-wrap">
-              {['Semua', 'padat', 'cair', 'salep'].map(cat => (
+              {['Semua', 'padat', 'cair', 'salep', 'injeksi'].map(cat => (
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
@@ -613,7 +585,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {cat === 'Semua' ? 'Semua' : cat === 'padat' ? 'Tablet / Kapsul' : cat === 'cair' ? 'Sirup / Cair' : 'Salep'}
+                  {cat === 'Semua' ? 'Semua' : cat === 'padat' ? 'Tablet / Kapsul' : cat === 'cair' ? 'Sirup / Cair' : cat === 'salep' ? 'Salep' : 'Injeksi'}
                 </button>
               ))}
             </div>
@@ -871,7 +843,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
                           <button
                             type="button"
                             onClick={() => handleQtyChange(idx, -1)}
-                            className="px-2.5 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer font-bold"
+                            className="w-9 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition-transform cursor-pointer font-bold"
                           >
                             -
                           </button>
@@ -894,7 +866,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
                           <button
                             type="button"
                             onClick={() => handleQtyChange(idx, 1)}
-                            className="px-2.5 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer font-bold"
+                            className="w-9 h-8 sm:w-7 sm:h-7 flex items-center justify-center bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition-transform cursor-pointer font-bold"
                           >
                             +
                           </button>

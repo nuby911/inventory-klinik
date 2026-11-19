@@ -60,7 +60,9 @@ function getRecapReport(req, res) {
         SUM(CASE WHEN p.status = 'completed' THEN 1 ELSE 0 END) as completed_count,
         SUM(CASE WHEN p.status = 'preparing' THEN 1 ELSE 0 END) as preparing_count,
         SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pending_count,
-        SUM(CASE WHEN p.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count
+        SUM(CASE WHEN p.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count,
+        SUM(CASE WHEN p.is_cito = 1 THEN 1 ELSE 0 END) as cito_count,
+        SUM(CASE WHEN p.prescription_type = 'otc' THEN 1 ELSE 0 END) as otc_count
       FROM prescriptions p
       ${whereClause}
     `).get(...params);
@@ -122,19 +124,6 @@ function getRecapReport(req, res) {
       ORDER BY date ASC
     `).all(...params);
 
-    // 5. Stock adjustments summary in the same period
-    const adjFilter = buildDateFilter('created_at', period, targetDate, startDate, endDate);
-    const adjustmentSummary = db.prepare(`
-      SELECT 
-        COUNT(*) as total_adjustments,
-        COALESCE(SUM(quantity_base_unit), 0) as total_adjusted_units,
-        SUM(CASE WHEN adjustment_type = 'retur_supplier' THEN 1 ELSE 0 END) as retur_count,
-        SUM(CASE WHEN adjustment_type = 'damaged' THEN 1 ELSE 0 END) as damaged_count,
-        SUM(CASE WHEN adjustment_type = 'expired_disposal' THEN 1 ELSE 0 END) as expired_count
-      FROM stock_adjustments
-      ${adjFilter.clause}
-    `).get(...adjFilter.params);
-
     const totalRx = rxSummary?.total_prescriptions || 0;
     const completedRx = rxSummary?.completed_count || 0;
     const completionRate = totalRx > 0 ? Math.round((completedRx / totalRx) * 100) : 0;
@@ -154,12 +143,14 @@ function getRecapReport(req, res) {
           preparingPrescriptions: rxSummary?.preparing_count || 0,
           pendingPrescriptions: rxSummary?.pending_count || 0,
           cancelledPrescriptions: rxSummary?.cancelled_count || 0,
+          citoPrescriptions: rxSummary?.cito_count || 0,
+          otcPrescriptions: rxSummary?.otc_count || 0,
           completionRate,
-          totalAdjustments: adjustmentSummary?.total_adjustments || 0,
-          totalAdjustedUnits: adjustmentSummary?.total_adjusted_units || 0,
-          returCount: adjustmentSummary?.retur_count || 0,
-          damagedCount: adjustmentSummary?.damaged_count || 0,
-          expiredCount: adjustmentSummary?.expired_count || 0
+          totalAdjustments: 0,
+          totalAdjustedUnits: 0,
+          returCount: 0,
+          damagedCount: 0,
+          expiredCount: 0
         },
         topMedicines,
         dailyTrends,

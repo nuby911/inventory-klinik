@@ -206,6 +206,25 @@ function initSchema() {
       DROP TABLE IF EXISTS stock_adjustments;
       DROP TABLE IF EXISTS stock_adjustments_new;
     `);
+
+    // Refresh legacy seed near-expiry batches that predated Dec 2026
+    db.prepare("UPDATE medicine_batches SET expired_date = '2026-12-20' WHERE batch_number = 'BCH-PCT-2025A' AND expired_date < '2026-12-01'").run();
+    db.prepare("UPDATE medicine_batches SET expired_date = '2026-12-28' WHERE batch_number = 'BCH-AMX-2025D' AND expired_date < '2026-12-01'").run();
+    db.prepare("UPDATE medicine_batches SET expired_date = '2027-01-05' WHERE batch_number = 'BCH-CTZ-2025X' AND expired_date < '2026-12-01'").run();
+    db.prepare("UPDATE medicine_batches SET expired_date = '2026-12-15' WHERE batch_number = 'BCH-AMB-2025Z' AND expired_date < '2026-12-01'").run();
+
+    // Reconcile medicines.total_stock with batch physical totals to eliminate any seed drift
+    db.prepare(`
+      UPDATE medicines
+      SET total_stock = (
+        SELECT COALESCE(SUM(b.stock_qty), 0)
+        FROM medicine_batches b
+        WHERE b.medicine_id = medicines.id
+      )
+      WHERE EXISTS (
+        SELECT 1 FROM medicine_batches b WHERE b.medicine_id = medicines.id
+      )
+    `).run();
   } catch (e) {
     console.error('Migration error:', e);
   }

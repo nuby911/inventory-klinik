@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { ZONE_THEMES, getZoneInfo, getExpiryStatus } from './AdminZoneConfig';
 
@@ -7,11 +7,29 @@ export default function RackDetailModal({
   onClose,
   openRestock
 }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && selectedRackDetail) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedRackDetail, onClose]);
+
   if (!selectedRackDetail) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] my-auto">
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rack-detail-modal-title"
+        className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] my-auto animate-in fade-in zoom-in-95 duration-150"
+      >
         {/* Top Accent Bar */}
         <div className={`h-2 w-full ${ZONE_THEMES[selectedRackDetail.zone]?.accentBar || 'bg-slate-700'}`} />
 
@@ -23,7 +41,7 @@ export default function RackDetailModal({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
+                <h3 id="rack-detail-modal-title" className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
                   Kompartemen {selectedRackDetail.rackName}
                 </h3>
                 <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${ZONE_THEMES[selectedRackDetail.zone]?.badge || 'bg-slate-100'}`}>
@@ -59,7 +77,7 @@ export default function RackDetailModal({
         {/* Modal Body */}
         <div className="p-3.5 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 text-xs text-slate-700">
           {/* Printable Shelf Label Card Preview */}
-          <div className="p-3.5 sm:p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2.5 sm:space-y-3">
+          <div id="print-area" className="p-3.5 sm:p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2.5 sm:space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-700 font-bold uppercase tracking-wider">
               <span>Preview Label Kompartemen Fisik Rak</span>
               <span className="text-[#155ea3] font-semibold text-[10px]">Standar Instalasi Farmasi</span>

@@ -706,7 +706,54 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="divide-y divide-slate-100 sm:hidden">
+              {filteredStockMeds.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 text-xs">
+                  Tidak ada obat yang berada dalam status peringatan stok.
+                </div>
+              ) : (
+                filteredStockMeds.map(m => (
+                  <div key={m.id} className="py-3 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900">{m.name}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono">{m.code}</span>
+                          <span>•</span>
+                          <span className="capitalize">{m.category || '-'}</span>
+                          <span>•</span>
+                          <span>{m.rack_location || '-'}</span>
+                        </div>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                        m.stockStatus === 'Kritis'
+                          ? 'bg-rose-50 text-rose-800 border-rose-200'
+                          : m.stockStatus === 'Menipis'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-slate-100 text-slate-800 border-slate-300'
+                      }`}>
+                        {m.stockStatus}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-[11px] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Sisa Stok:</span>
+                        <span className="font-bold text-slate-900">{m.breakdownText} ({m.total_stock} {m.base_unit})</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Batas Minimum:</span>
+                        <span className="font-medium text-slate-700">{m.min_stock_alert} {m.base_unit}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-[10px] border-y border-slate-200">
                   <tr>
@@ -866,7 +913,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
           setCancelModalOpen(false);
           setRxToCancel(null);
         }}
-        onSuccess={(updated) => {
+        onSuccess={() => {
           setActionSuccess('Resep berhasil dibatalkan dan alasan audit resmi tersimpan.');
           loadPrescriptions();
           if (rxToCancel?.id) {
