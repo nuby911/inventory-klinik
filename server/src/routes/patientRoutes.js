@@ -10,10 +10,10 @@ const {
 const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
 
 // ─────────────────────────────────────────────
-// Patients
+// Patients (Clinical Staff Only — Admin Logistik excluded per least-privilege EMR policy)
 // ─────────────────────────────────────────────
-router.get('/',     requireAuth, requireRole(['dokter', 'apoteker', 'admin']), getPatients);
-router.post('/',    requireAuth, requireRole(['dokter', 'apoteker', 'admin']), createPatient);
-router.get('/:id',  requireAuth, requireRole(['dokter', 'apoteker', 'admin']), getPatientById);
+router.get('/',     requireAuth, requireRole(['dokter', 'apoteker']), getPatients);
+router.post('/',    requireAuth, requireRole(['dokter', 'apoteker']), createPatient);
+router.get('/:id',  requireAuth, requireRole(['dokter', 'apoteker']), getPatientById);
 
 module.exports = router;

@@ -19,11 +19,15 @@ server/data/*.db-wal
 server/data/*.db-shm
 !server/data/.gitkeep
 
-# Environment variables
+# Environment variables & private keys
 .env
 .env.local
 .env.*.local
 *.env
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Logs
 logs/

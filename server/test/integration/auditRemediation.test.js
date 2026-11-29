@@ -145,7 +145,7 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
 
   describe('2. Recap Report API (GET /api/reports/recap)', () => {
     it('should return HTTP 200 with prescription metrics across daily, weekly, monthly, and all periods', async () => {
-      // Create a CITO prescription, a normal prescription, and a cancelled prescription
+      // Create a completed prescription and a cancelled prescription (CITO flag ignored)
       const rx1Res = await fetch(`${serverInfo.url}/api/prescriptions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
@@ -157,6 +157,7 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
       });
       assert.strictEqual(rx1Res.status, 201);
       const rx1 = (await rx1Res.json()).data;
+      assert.strictEqual(rx1.is_cito, 0);
 
       await fetch(`${serverInfo.url}/api/prescriptions/${rx1.id}/dispense`, {
         method: 'POST',
@@ -189,7 +190,7 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
         assert.strictEqual(body.data.metrics.totalPrescriptions, 2);
         assert.strictEqual(body.data.metrics.completedPrescriptions, 1);
         assert.strictEqual(body.data.metrics.cancelledPrescriptions, 1);
-        assert.strictEqual(body.data.metrics.citoPrescriptions, 1);
+        assert.strictEqual(body.data.metrics.citoPrescriptions, 0);
         assert.strictEqual(body.data.metrics.completionRate, 50);
         assert.ok(Array.isArray(body.data.topMedicines));
         assert.ok(Array.isArray(body.data.dailyTrends));
@@ -426,6 +427,260 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
       toggleUserStatus(mockReq, mockRes);
       assert.strictEqual(statusCode, 400);
       assert.match(responseBody.message, /satu-satunya akun Administrator/i);
+    });
+  });
+
+  describe('6. Clinical Safety Hard-Block, Branding & Report Reconciliation', () => {
+    it('should hard-block allergenic prescription with 422 when block_on_contraindication is true and allow with clinical_override', async () => {
+      // Patient 1 has Penisilin / Golongan Beta-Laktam allergy; Med 2 is Amoxicillin 500mg
+      const blockedRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 1,
+          block_on_contraindication: true,
+          items: [{ medicine_id: 2, unit_selected: 'Butir', quantity_input: 10, dosage_instruction: '3x1 tablet' }]
+        })
+      });
+      assert.strictEqual(blockedRes.status, 422);
+      const blockedBody = await blockedRes.json();
+      assert.strictEqual(blockedBody.success, false);
+      assert.strictEqual(blockedBody.code, 'CLINICAL_CONTRAINDICATION_BLOCKED');
+
+      const overrideRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 1,
+          block_on_contraindication: true,
+          clinical_override: true,
+          override_justification: 'Evaluasi klinis dokter spesialis',
+          items: [{ medicine_id: 2, unit_selected: 'Butir', quantity_input: 10, dosage_instruction: '3x1 tablet' }]
+        })
+      });
+      assert.strictEqual(overrideRes.status, 201);
+      const overrideBody = await overrideRes.json();
+      assert.strictEqual(overrideBody.success, true);
+      assert.ok(overrideBody.warnings.length > 0);
+    });
+
+    it('should return KLINIK EL MEDIKA and actual dispensing pharmacist name on Etiket', async () => {
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 6, dosage_instruction: '3x1 tablet' }]
+        })
+      });
+      assert.strictEqual(rxRes.status, 201);
+      const rxId = (await rxRes.json()).data.id;
+
+      const dispRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/dispense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(dispRes.status, 200);
+
+      const etiketRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/etiket`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(etiketRes.status, 200);
+      const etiketBody = await etiketRes.json();
+      assert.strictEqual(etiketBody.data[0].clinicName, 'KLINIK EL MEDIKA');
+      assert.strictEqual(etiketBody.data[0].pharmacistSign, 'apt. Ratna Dewi');
+    });
+
+    it('should reconcile dailyTrends columns (total === completed + preparing + pending + cancelled)', async () => {
+      const createRx = async () => {
+        const res = await fetch(`${serverInfo.url}/api/prescriptions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+          body: JSON.stringify({
+            patient_id: 2,
+            items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 5, dosage_instruction: '3x1' }]
+          })
+        });
+        assert.strictEqual(res.status, 201);
+        return (await res.json()).data.id;
+      };
+
+      const rxCompleted = await createRx();
+      const rxPreparing = await createRx();
+      await createRx(); // remains pending
+      const rxCancelled = await createRx();
+
+      await fetch(`${serverInfo.url}/api/prescriptions/${rxCompleted}/dispense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      await fetch(`${serverInfo.url}/api/prescriptions/${rxPreparing}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' },
+        body: JSON.stringify({ status: 'preparing' })
+      });
+      await fetch(`${serverInfo.url}/api/prescriptions/${rxCancelled}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({ status: 'cancelled', cancellation_reason: 'Uji rekonsiliasi laporan' })
+      });
+
+      const reportRes = await fetch(`${serverInfo.url}/api/reports/recap?period=daily`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(reportRes.status, 200);
+      const reportBody = await reportRes.json();
+      assert.strictEqual(reportBody.data.dailyTrends.length, 1);
+
+      const row = reportBody.data.dailyTrends[0];
+      assert.strictEqual(row.total, 4);
+      assert.strictEqual(row.completed, 1);
+      assert.strictEqual(row.preparing, 1);
+      assert.strictEqual(row.pending, 1);
+      assert.strictEqual(row.cancelled, 1);
+      assert.strictEqual(row.completed + row.preparing + row.pending + row.cancelled, row.total);
+    });
+  });
+
+  describe('7. Security & Audit Hardening Regression Tests', () => {
+    it('should block Admin Logistik from clinical patient records & prescription detail (403) and strip clinical PHI on list', async () => {
+      const patientsRes = await fetch(`${serverInfo.url}/api/patients`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(patientsRes.status, 403);
+
+      const createPtRes = await fetch(`${serverInfo.url}/api/patients`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({ name: 'Unauthorized Insert', gender: 'L' })
+      });
+      assert.strictEqual(createPtRes.status, 403);
+
+      // Create a prescription as doctor
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          notes: 'Catatan klinis sensitif',
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 4, dosage_instruction: '3x1' }]
+        })
+      });
+      const rxId = (await rxRes.json()).data.id;
+
+      // Admin cannot view individual clinical prescription detail
+      const detailRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(detailRes.status, 403);
+
+      // Admin list endpoint strips allergies and clinical notes
+      const listRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(listRes.status, 200);
+      const listBody = await listRes.json();
+      assert.strictEqual(listBody.data[0].allergies, undefined);
+      assert.strictEqual(listBody.data[0].notes, undefined);
+    });
+
+    it('should reject Dokter forging prescription_type=otc (403) and exclude cancelled prescriptions from topMedicines', async () => {
+      const forgeRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 1,
+          prescription_type: 'otc',
+          items: [{ medicine_id: 2, unit_selected: 'Butir', quantity_input: 5, dosage_instruction: '3x1' }]
+        })
+      });
+      assert.strictEqual(forgeRes.status, 403);
+
+      // Create and cancel a prescription for Med 1 (99 tablets), ensure topMedicines excludes it
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 99, dosage_instruction: '3x1' }]
+        })
+      });
+      const rxId = (await rxRes.json()).data.id;
+      await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({ status: 'cancelled', cancellation_reason: 'Batal sebelum ditebus' })
+      });
+
+      const reportRes = await fetch(`${serverInfo.url}/api/reports/recap?period=all`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      const reportBody = await reportRes.json();
+      assert.strictEqual(reportBody.data.topMedicines.length, 0);
+    });
+
+    it('should revoke prior JWTs on password change, reject non-finite batch qty, and block null is_active on last admin', async () => {
+      // Reject non-finite / Infinity batch qty
+      const infRes = await fetch(`${serverInfo.url}/api/batches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({
+          medicine_id: 1,
+          batch_number: 'BATCH-INF',
+          expired_date: '2028-01-01',
+          unit_selected: 'Butir',
+          quantity_input: 'Infinity'
+        })
+      });
+      assert.strictEqual(infRes.status, 400);
+
+      // Block last-admin deactivation when is_active is null/omitted
+      let statusCode = 200;
+      const mockReq = {
+        params: { id: '3' },
+        body: { is_active: null },
+        user: { id: 999 },
+        app: { get: () => null }
+      };
+      const mockRes = {
+        status(code) { statusCode = code; return this; },
+        json() { return this; }
+      };
+      toggleUserStatus(mockReq, mockRes);
+      assert.strictEqual(statusCode, 400);
+
+      // Verify password change revokes previously issued JWT via token_version
+      const createRes = await fetch(`${serverInfo.url}/api/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({
+          name: 'dr. Revoke Test',
+          email: 'revoke.test@almedika.com',
+          password: 'password123',
+          role: 'dokter'
+        })
+      });
+      assert.strictEqual(createRes.status, 201);
+
+      const loginRes = await fetch(`${serverInfo.url}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'revoke.test@almedika.com', password: 'password123', role: 'dokter' })
+      });
+      const oldToken = (await loginRes.json()).data.token;
+
+      const chgRes = await fetch(`${serverInfo.url}/api/users/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${oldToken}` },
+        body: JSON.stringify({ currentPassword: 'password123', newPassword: 'newpassword456' })
+      });
+      assert.strictEqual(chgRes.status, 200);
+
+      // Old token must now be rejected with 401
+      const staleApiRes = await fetch(`${serverInfo.url}/api/medicines`, {
+        headers: { 'Authorization': `Bearer ${oldToken}` }
+      });
+      assert.strictEqual(staleApiRes.status, 401);
     });
   });
 });

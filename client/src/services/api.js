@@ -2,7 +2,7 @@ const API_BASE = '/api';
 
 function getAuthHeaders() {
   try {
-    const saved = sessionStorage.getItem('almedika_user') || localStorage.getItem('almedika_user');
+    const saved = sessionStorage.getItem('almedika_user');
     if (saved) {
       const user = JSON.parse(saved);
       return {

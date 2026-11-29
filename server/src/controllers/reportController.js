@@ -67,32 +67,45 @@ function getRecapReport(req, res) {
       ${whereClause}
     `).get(...params);
 
-    // 2. Prescription details with patient and doctor info
-    const prescriptions = db.prepare(`
+    // 2. Prescription details with patient and doctor info (pre-aggregated items eliminate correlated subqueries)
+    const isAdminLogistics = req.user?.role === 'admin';
+    const rawPrescriptions = db.prepare(`
       SELECT 
         p.id,
         p.prescription_code,
+        p.prescription_type,
         p.status,
-        p.notes,
+        ${isAdminLogistics ? 'NULL as notes' : 'p.notes'},
         p.created_at,
         pat.name as patient_name,
         pat.medical_record_number,
         u.name as doctor_name,
-        (SELECT COUNT(*) FROM prescription_items pi WHERE pi.prescription_id = p.id) as item_count,
-        (SELECT GROUP_CONCAT(m.name || ' (' || pi.quantity_input || ' ' || pi.unit_selected || ')', ', ')
-         FROM prescription_items pi 
-         JOIN medicines m ON pi.medicine_id = m.id
-         WHERE pi.prescription_id = p.id) as medicines_summary
+        u.role as doctor_role,
+        COALESCE(agg.item_count, 0) as item_count,
+        agg.medicines_summary
       FROM prescriptions p
       LEFT JOIN patients pat ON p.patient_id = pat.id
       LEFT JOIN users u ON p.doctor_id = u.id
+      LEFT JOIN (
+        SELECT
+          pi.prescription_id,
+          COUNT(*) as item_count,
+          GROUP_CONCAT(m.name || ' (' || pi.quantity_input || ' ' || pi.unit_selected || ')', ', ') as medicines_summary
+        FROM prescription_items pi
+        JOIN medicines m ON pi.medicine_id = m.id
+        GROUP BY pi.prescription_id
+      ) agg ON agg.prescription_id = p.id
       ${whereClause}
       ORDER BY p.created_at DESC
-      LIMIT 200
+      LIMIT 500
     `).all(...params);
+    const prescriptions = rawPrescriptions;
 
-    // 3. Top dispensed / prescribed medicines in the period
+    // 3. Top dispensed / prescribed medicines in the period (excludes cancelled prescriptions!)
     const itemFilter = buildDateFilter('p.created_at', period, targetDate, startDate, endDate);
+    const topMedWhere = itemFilter.clause
+      ? `${itemFilter.clause} AND p.status != 'cancelled'`
+      : `WHERE p.status != 'cancelled'`;
     const topMedicines = db.prepare(`
       SELECT 
         m.id,
@@ -105,7 +118,7 @@ function getRecapReport(req, res) {
       FROM prescription_items pi
       JOIN prescriptions p ON pi.prescription_id = p.id
       JOIN medicines m ON pi.medicine_id = m.id
-      ${itemFilter.clause}
+      ${topMedWhere}
       GROUP BY m.id
       ORDER BY total_quantity_base DESC
       LIMIT 10
@@ -117,12 +130,36 @@ function getRecapReport(req, res) {
         DATE(p.created_at, '+7 hours') as date,
         COUNT(*) as total,
         SUM(CASE WHEN p.status = 'completed' THEN 1 ELSE 0 END) as completed,
-        SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pending
+        SUM(CASE WHEN p.status = 'preparing' THEN 1 ELSE 0 END) as preparing,
+        SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pending,
+        SUM(CASE WHEN p.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled
       FROM prescriptions p
       ${whereClause}
       GROUP BY DATE(p.created_at, '+7 hours')
       ORDER BY date ASC
     `).all(...params);
+
+    const titledDoctors = db.prepare(`
+      SELECT id, name, sip_number FROM users
+      WHERE role = 'dokter' AND is_active = 1
+        AND (LOWER(name) LIKE 'dr.%' OR LOWER(name) LIKE 'drg.%')
+      ORDER BY id ASC
+    `).all();
+    const doctorSignatories =
+      titledDoctors.length > 0
+        ? titledDoctors
+        : db.prepare(`
+            SELECT id, name, sip_number FROM users
+            WHERE role = 'dokter' AND is_active = 1
+            ORDER BY id ASC LIMIT 2
+          `).all();
+    const doctorSignatory = doctorSignatories[0] || null;
+
+    const pharmacistSignatory = db.prepare(`
+      SELECT name, sip_number FROM users
+      WHERE role = 'apoteker' AND is_active = 1
+      ORDER BY id ASC LIMIT 1
+    `).get();
 
     const totalRx = rxSummary?.total_prescriptions || 0;
     const completedRx = rxSummary?.completed_count || 0;
@@ -136,6 +173,11 @@ function getRecapReport(req, res) {
         dateRange: {
           startDate: startDate || (period === 'weekly' ? `${targetDate} (7 hari)` : targetDate),
           endDate: endDate || targetDate
+        },
+        signatories: {
+          doctor: doctorSignatory || null,
+          doctors: doctorSignatories,
+          pharmacist: pharmacistSignatory || null
         },
         metrics: {
           totalPrescriptions: totalRx,
@@ -154,12 +196,13 @@ function getRecapReport(req, res) {
         },
         topMedicines,
         dailyTrends,
-        prescriptions
+        prescriptions,
+        truncated: totalRx > prescriptions.length
       }
     });
   } catch (error) {
     console.error('getRecapReport error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat rekap laporan.' });
   }
 }
 

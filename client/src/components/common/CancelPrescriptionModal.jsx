@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { X, AlertTriangle, FileText } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, FileText } from 'lucide-react';
 import { api } from '../../services/api';
+import Modal from '../ui/Modal';
+import FeedbackBanner from '../ui/FeedbackBanner';
 
 const QUICK_REASONS = [
   'Resep perlu revisi / perbaikan dosis',
@@ -9,30 +11,10 @@ const QUICK_REASONS = [
   'Stok fisik di apotek tidak tersedia'
 ];
 
-export default function CancelPrescriptionModal({ isOpen, onClose, prescription, onSuccess }) {
+function CancelPrescriptionForm({ prescription, onClose, onSuccess }) {
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      setReason('');
-      setError(null);
-      setLoading(false);
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen && !loading) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, loading, onClose]);
-
-  if (!isOpen || !prescription) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -52,9 +34,7 @@ export default function CancelPrescriptionModal({ isOpen, onClose, prescription,
     try {
       const res = await api.updatePrescriptionStatus(prescription.id, 'cancelled', trimmed);
       if (res.success) {
-        if (onSuccess) {
-          onSuccess(res.data);
-        }
+        onSuccess?.(res.data);
         onClose();
       } else {
         setError(res.message || 'Gagal membatalkan resep.');
@@ -67,114 +47,100 @@ export default function CancelPrescriptionModal({ isOpen, onClose, prescription,
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in">
-      <div 
-        className="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden transform transition-all"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cancel-prescription-title"
-      >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-rose-50/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center text-rose-700 shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 id="cancel-prescription-title" className="text-sm font-bold text-slate-900">
-                Batalkan Lembar Resep
-              </h3>
-              <p className="text-[11px] text-slate-500 font-mono">
-                {prescription.prescription_code} • {prescription.patient_name}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition-colors disabled:opacity-50"
-            aria-label="Tutup"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      {error && <FeedbackBanner type="error" message={error} onDismiss={() => setError(null)} />}
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-amber-900 text-[11px] leading-relaxed">
-            <span className="font-bold">Perhatian Klinis:</span> Pembatalan resep akan menghentikan alur peracikan obat di apotek. Log audit mencatat nama petugas, waktu, dan alasan pembatalan ini sesuai Permenkes No. 24/2022.
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700">
-              Pilih Alasan Cepat:
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_REASONS.map((qr) => (
-                <button
-                  key={qr}
-                  type="button"
-                  onClick={() => setReason(qr)}
-                  className="px-2.5 py-1 text-[11px] rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors text-left"
-                >
-                  {qr}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="cancellation-reason" className="block text-xs font-bold text-slate-700">
-              Alasan Pembatalan Resmi <span className="text-rose-500">*</span>
-            </label>
-            <textarea
-              id="cancellation-reason"
-              rows={3}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Tuliskan alasan klinis pembatalan resep..."
-              className="w-full text-xs p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-hidden transition resize-none"
-              required
-            />
-          </div>
-
-          <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              Kembali
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-            >
-              {loading ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Membatalkan...</span>
-                </>
-              ) : (
-                <>
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Konfirmasi Batalkan Resep</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+      <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 text-xs leading-relaxed">
+        <span className="font-bold">Perhatian Klinis:</span> Pembatalan resep akan menghentikan alur peracikan obat di apotek. Log audit mencatat nama petugas, waktu, dan alasan pembatalan sesuai Permenkes No. 24/2022.
       </div>
-    </div>
+
+      <div className="space-y-2">
+        <span className="block text-sm font-semibold text-slate-700">
+          Pilih Alasan Cepat
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {QUICK_REASONS.map((qr) => (
+            <button
+              key={qr}
+              type="button"
+              onClick={() => setReason(qr)}
+              className="px-3 py-1.5 min-h-[32px] text-xs font-medium rounded-lg border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 transition-colors text-left"
+            >
+              {qr}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="cancellation-reason" className="block text-sm font-semibold text-slate-700">
+          Alasan Pembatalan Resmi <span className="text-[#c81011]">*</span>
+        </label>
+        <textarea
+          id="cancellation-reason"
+          rows={3}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Tuliskan alasan klinis pembatalan resep…"
+          className="w-full text-sm p-3 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-rose-500/30 focus:border-rose-600 transition-colors resize-none"
+          required
+        />
+      </div>
+
+      <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-slate-200">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={loading}
+          className="px-4 py-2 min-h-[40px] border border-slate-300 bg-white rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          Kembali
+        </button>
+        <button
+          type="submit"
+          disabled={loading}
+          className="px-4 py-2 min-h-[40px] bg-rose-700 hover:bg-rose-800 active:scale-[0.98] text-white rounded-lg text-sm font-semibold transition-[background-color,transform] duration-150 disabled:opacity-50 flex items-center gap-2"
+        >
+          {loading ? (
+            <>
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" aria-hidden="true" />
+              <span>Membatalkan…</span>
+            </>
+          ) : (
+            <>
+              <FileText className="w-4 h-4" aria-hidden="true" />
+              <span>Konfirmasi Batalkan Resep</span>
+            </>
+          )}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function CancelPrescriptionModal({ isOpen, onClose, prescription, onSuccess }) {
+  return (
+    <Modal
+      isOpen={Boolean(isOpen && prescription)}
+      onClose={onClose}
+      titleId="cancel-prescription-title"
+      title="Batalkan Lembar Resep"
+      subtitle={prescription ? `${prescription.prescription_code} · ${prescription.patient_name}` : ''}
+      maxWidth="max-w-lg"
+      icon={
+        <div className="w-9 h-9 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center">
+          <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+        </div>
+      }
+    >
+      {isOpen && prescription && (
+        <CancelPrescriptionForm
+          key={prescription.id}
+          prescription={prescription}
+          onClose={onClose}
+          onSuccess={onSuccess}
+        />
+      )}
+    </Modal>
   );
 }

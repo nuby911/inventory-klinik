@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { X, Lock, KeyRound, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Lock, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
+import Modal from '../ui/Modal';
+import FeedbackBanner from '../ui/FeedbackBanner';
 
-export default function ChangePasswordModal({ isOpen, onClose }) {
-  const { currentUser } = useAuth();
+function ChangePasswordForm({ currentUser, onClose }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -17,26 +18,6 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setError(null);
-      setSuccessMsg(null);
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
@@ -46,12 +27,10 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       setError('Password saat ini wajib diisi.');
       return;
     }
-
     if (!newPassword || newPassword.length < 6) {
       setError('Password baru minimal 6 karakter.');
       return;
     }
-
     if (newPassword !== confirmPassword) {
       setError('Konfirmasi password baru tidak cocok.');
       return;
@@ -63,7 +42,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       setSuccessMsg(res.message || 'Password akun berhasil diubah.');
       setTimeout(() => {
         onClose();
-      }, 1500);
+      }, 1400);
     } catch (err) {
       setError(err.message || 'Gagal mengubah password.');
     } finally {
@@ -72,182 +51,152 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
   };
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !loading) onClose();
-      }}
-    >
-      <div 
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-change-password-title"
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#155ea3] flex items-center justify-center shadow-xs">
-              <KeyRound className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 id="modal-change-password-title" className="text-sm font-bold text-slate-900 leading-tight">
-                Ubah Password Akun
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Perbarui kata sandi untuk keamanan akses klinik
-              </p>
-            </div>
-          </div>
+    <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      {/* User Identity Summary */}
+      <div className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl p-3 border border-slate-200 text-sm">
+        <div className="min-w-0">
+          <div className="font-semibold text-slate-900 truncate">{currentUser?.name}</div>
+          <div className="text-xs text-slate-600 font-mono truncate">{currentUser?.email}</div>
+        </div>
+        <span className="text-xs font-semibold uppercase bg-[#e8f2fc] text-[#0f3d6b] border border-[#b7d6f4] px-2.5 py-0.5 rounded-full shrink-0">
+          {currentUser?.role}
+        </span>
+      </div>
+
+      {error && <FeedbackBanner type="error" message={error} onDismiss={() => setError(null)} />}
+      {successMsg && <FeedbackBanner type="success" message={successMsg} />}
+
+      {/* Current Password */}
+      <div>
+        <label htmlFor="cp-current" className="block text-sm font-semibold text-slate-700 mb-1">
+          Password Saat Ini <span className="text-[#c81011]">*</span>
+        </label>
+        <div className="relative">
+          <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+          <input
+            id="cp-current"
+            name="currentPassword"
+            type={showCurrent ? 'text' : 'password'}
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Masukkan password saat ini…"
+            className="w-full h-10 bg-white border border-slate-300 rounded-lg pl-9 pr-11 text-sm text-slate-900 placeholder:text-slate-500 focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+          />
           <button
             type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition cursor-pointer"
-            title="Tutup (Esc)"
+            onClick={() => setShowCurrent(!showCurrent)}
+            aria-label={showCurrent ? 'Sembunyikan password saat ini' : 'Tampilkan password saat ini'}
+            className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-md"
           >
-            <X className="w-4 h-4" />
+            {showCurrent ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
           </button>
         </div>
-
-        {/* User Identity Info */}
-        <div className="px-6 pt-4 pb-1">
-          <div className="flex items-center justify-between bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs">
-            <div>
-              <div className="font-semibold text-slate-800">{currentUser?.name}</div>
-              <div className="text-[11px] text-slate-500 font-mono">{currentUser?.email}</div>
-            </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-[#155ea3] border border-blue-200 px-2.5 py-0.5 rounded-full">
-              {currentUser?.role}
-            </span>
-          </div>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 pt-3 space-y-4">
-          {error && (
-            <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {successMsg && (
-            <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span className="font-semibold">{successMsg}</span>
-            </div>
-          )}
-
-          {/* Current Password */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Password Saat Ini <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <Lock className="w-4 h-4" />
-              </div>
-              <input
-                type={showCurrent ? 'text' : 'password'}
-                autoFocus
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Masukkan password Anda saat ini"
-                className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-10 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#155ea3] focus:border-transparent transition"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrent(!showCurrent)}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                title={showCurrent ? 'Sembunyikan' : 'Tampilkan'}
-              >
-                {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          {/* New Password */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Password Baru <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <KeyRound className="w-4 h-4" />
-              </div>
-              <input
-                type={showNew ? 'text' : 'password'}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-                className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-10 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#155ea3] focus:border-transparent transition"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNew(!showNew)}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                title={showNew ? 'Sembunyikan' : 'Tampilkan'}
-              >
-                {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Confirm Password */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Konfirmasi Password Baru <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <KeyRound className="w-4 h-4" />
-              </div>
-              <input
-                type={showConfirm ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ulangi password baru"
-                className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-10 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#155ea3] focus:border-transparent transition"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirm(!showConfirm)}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                title={showConfirm ? 'Sembunyikan' : 'Tampilkan'}
-              >
-                {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#155ea3] hover:bg-[#0e4377] transition cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Menyimpan...</span>
-                </>
-              ) : (
-                <span>Simpan Password Baru</span>
-              )}
-            </button>
-          </div>
-        </form>
       </div>
-    </div>
+
+      {/* New Password */}
+      <div>
+        <label htmlFor="cp-new" className="block text-sm font-semibold text-slate-700 mb-1">
+          Password Baru <span className="text-[#c81011]">*</span>
+        </label>
+        <div className="relative">
+          <KeyRound className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+          <input
+            id="cp-new"
+            name="newPassword"
+            type={showNew ? 'text' : 'password'}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Minimal 6 karakter…"
+            className="w-full h-10 bg-white border border-slate-300 rounded-lg pl-9 pr-11 text-sm text-slate-900 placeholder:text-slate-500 focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+          />
+          <button
+            type="button"
+            onClick={() => setShowNew(!showNew)}
+            aria-label={showNew ? 'Sembunyikan password baru' : 'Tampilkan password baru'}
+            className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-md"
+          >
+            {showNew ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Confirm Password */}
+      <div>
+        <label htmlFor="cp-confirm" className="block text-sm font-semibold text-slate-700 mb-1">
+          Konfirmasi Password Baru <span className="text-[#c81011]">*</span>
+        </label>
+        <div className="relative">
+          <KeyRound className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+          <input
+            id="cp-confirm"
+            name="confirmPassword"
+            type={showConfirm ? 'text' : 'password'}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Ulangi password baru…"
+            className="w-full h-10 bg-white border border-slate-300 rounded-lg pl-9 pr-11 text-sm text-slate-900 placeholder:text-slate-500 focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/20"
+          />
+          <button
+            type="button"
+            onClick={() => setShowConfirm(!showConfirm)}
+            aria-label={showConfirm ? 'Sembunyikan konfirmasi password' : 'Tampilkan konfirmasi password'}
+            className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-md"
+          >
+            {showConfirm ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={loading}
+          className="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          Batal
+        </button>
+        <button
+          type="submit"
+          disabled={loading}
+          className="px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold text-white bg-[#155ea3] hover:bg-[#0f3d6b] transition-colors flex items-center gap-2 disabled:opacity-50"
+        >
+          {loading ? (
+            <>
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" aria-hidden="true" />
+              <span>Menyimpan…</span>
+            </>
+          ) : (
+            <span>Simpan Password Baru</span>
+          )}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function ChangePasswordModal({ isOpen, onClose }) {
+  const { currentUser } = useAuth();
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      titleId="modal-change-password-title"
+      title="Ubah Password Akun"
+      subtitle="Perbarui kata sandi untuk keamanan akses klinik"
+      maxWidth="max-w-md"
+      icon={
+        <div className="w-9 h-9 rounded-lg bg-[#e8f2fc] text-[#155ea3] flex items-center justify-center">
+          <KeyRound className="w-5 h-5" aria-hidden="true" />
+        </div>
+      }
+    >
+      {isOpen && <ChangePasswordForm currentUser={currentUser} onClose={onClose} />}
+    </Modal>
   );
 }

@@ -1,30 +1,24 @@
-import React, { createContext, useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './useAuth';
+import { SocketContext } from './useSocket';
 import { formatTimeWIB } from '../utils/dateUtils';
-
-export const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
   const { currentUser } = useAuth();
+  const token = currentUser?.token || null;
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [incomingAlert, setIncomingAlert] = useState(null);
 
   useEffect(() => {
-    const token = currentUser?.token;
-    if (!token) {
-      setSocket(null);
-      setIsConnected(false);
-      return;
-    }
+    if (!token) return undefined;
 
-    // Connect to backend port 5000 in local dev, or current origin in production
-    const socketUrl = import.meta.env.VITE_WS_URL || (
-      window.location.port === '5173' || window.location.port === '3000'
+    const socketUrl =
+      import.meta.env.VITE_WS_URL ||
+      (window.location.port === '5173' || window.location.port === '3000'
         ? `${window.location.protocol}//${window.location.hostname}:5000`
-        : window.location.origin
-    );
+        : window.location.origin);
 
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
@@ -44,14 +38,21 @@ export function SocketProvider({ children }) {
     });
 
     socketInstance.on('prescription:new', (newRx) => {
+      const isOtc =
+        newRx?.prescription_type === 'otc' ||
+        newRx?.doctor_role === 'apoteker' ||
+        newRx?.prescription_code?.startsWith('APT-') ||
+        newRx?.medical_record_number === 'UMUM';
+
       setIncomingAlert({
         type: 'prescription:new',
-        title: 'E-Resep Baru Diterima',
-        message: `${newRx.patient_name} (${newRx.medical_record_number}) - ${newRx.item_count} item obat`,
-        timestamp: formatTimeWIB(new Date()),
+        title: isOtc ? 'Pembelian Umum Baru' : 'E-Resep Baru Diterima',
+        message: isOtc
+          ? `Pembeli Umum · ${newRx.item_count} item obat`
+          : `${newRx.patient_name} (${newRx.medical_record_number}) - ${newRx.item_count} item obat`,
+        timestamp: formatTimeWIB(new Date())
       });
 
-      // Play soft notification beep using Web Audio API (safely closed on ended)
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -79,17 +80,19 @@ export function SocketProvider({ children }) {
       socketInstance.disconnect();
       setSocket(null);
       setIsConnected(false);
+      setIncomingAlert(null);
     };
-  }, [currentUser?.token]);
+  }, [token]);
 
   const value = useMemo(
-    () => ({ socket, isConnected, incomingAlert, setIncomingAlert }),
-    [socket, isConnected, incomingAlert]
+    () => ({
+      socket: token ? socket : null,
+      isConnected: token ? isConnected : false,
+      incomingAlert: token ? incomingAlert : null,
+      setIncomingAlert
+    }),
+    [token, socket, isConnected, incomingAlert]
   );
 
-  return (
-    <SocketContext.Provider value={value}>
-      {children}
-    </SocketContext.Provider>
-  );
+  return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>;
 }

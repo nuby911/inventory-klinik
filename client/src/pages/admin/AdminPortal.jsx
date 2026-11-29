@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSocket } from '../../context/useSocket';
 import { generateBatchDefaults, generateMedCode } from './components/AdminZoneConfig';
@@ -10,29 +10,50 @@ import UserManagementTab from './components/UserManagementTab';
 import AddMedicineModal from './components/AddMedicineModal';
 import RestockBatchModal from './components/RestockBatchModal';
 import RackDetailModal from './components/RackDetailModal';
+import FeedbackBanner from '../../components/ui/FeedbackBanner';
 
 export default function AdminPortal({ activeSubTab }) {
   const { socket } = useSocket();
 
-  // Inventory & Batch Data State
   const [medicines, setMedicines] = useState([]);
   const [batches, setBatches] = useState([]);
   const [kpis, setKpis] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
-  // Search & Filter State for Catalog
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
 
-  // Modals & Active Selections
   const [restockModalOpen, setRestockModalOpen] = useState(false);
   const [selectedMedForRestock, setSelectedMedForRestock] = useState(null);
   const [addMedModalOpen, setAddMedModalOpen] = useState(false);
   const [editingMedId, setEditingMedId] = useState(null);
   const [selectedRackDetail, setSelectedRackDetail] = useState(null);
+  const [isSubmittingRestock, setIsSubmittingRestock] = useState(false);
+  const [isSubmittingMed, setIsSubmittingMed] = useState(false);
+  const feedbackTimerRef = useRef(null);
 
-  // Restock Form State
+  const showFeedback = useCallback((type, message, autoDismissMs = 0) => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    setFeedback({ type, message });
+    if (autoDismissMs > 0) {
+      feedbackTimerRef.current = setTimeout(() => {
+        setFeedback(null);
+        feedbackTimerRef.current = null;
+      }, autoDismissMs);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
+
   const [restockForm, setRestockForm] = useState({
     batch_number: '',
     expired_date: '',
@@ -41,7 +62,6 @@ export default function AdminPortal({ activeSubTab }) {
     rack_location: ''
   });
 
-  // Add Medicine Form State
   const [newMedForm, setNewMedForm] = useState({
     name: '',
     code: '',
@@ -54,6 +74,83 @@ export default function AdminPortal({ activeSubTab }) {
     min_stock_alert: 20,
     contraindications: ''
   });
+
+  const fetchInventoryBundle = useCallback(async () => {
+    const [medsRes, batchRes, kpiRes] = await Promise.all([
+      api.getMedicines(),
+      api.getBatches(),
+      api.getMedicineKpis()
+    ]);
+    return {
+      medicines: Array.isArray(medsRes.data) ? medsRes.data : [],
+      batches: Array.isArray(batchRes.data) ? batchRes.data : [],
+      kpis: kpiRes.data || null
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchInventoryBundle()
+      .then((res) => {
+        if (!active) return;
+        setMedicines(res.medicines);
+        setBatches(res.batches);
+        setKpis(res.kpis);
+      })
+      .catch((err) => {
+        console.error('Gagal mengambil data inventori:', err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchInventoryBundle]);
+
+  const loadAllData = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetchInventoryBundle();
+      setMedicines(res.medicines);
+      setBatches(res.batches);
+      setKpis(res.kpis);
+    } catch (err) {
+      console.error('Gagal memperbarui data inventori:', err);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchInventoryBundle]);
+
+  useEffect(() => {
+    if (!socket) return;
+    let active = true;
+    let debounceTimer = null;
+    const handleLiveRefresh = () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        fetchInventoryBundle()
+          .then((res) => {
+            if (!active) return;
+            setMedicines(res.medicines);
+            setBatches(res.batches);
+            setKpis(res.kpis);
+          })
+          .catch(() => {});
+      }, 300);
+    };
+
+    socket.on('stock:updated', handleLiveRefresh);
+    socket.on('prescription:dispensed', handleLiveRefresh);
+
+    return () => {
+      active = false;
+      clearTimeout(debounceTimer);
+      socket.off('stock:updated', handleLiveRefresh);
+      socket.off('prescription:dispensed', handleLiveRefresh);
+    };
+  }, [socket, fetchInventoryBundle]);
 
   const handleCategoryChange = (newCat) => {
     let defaultBase = 'Tablet';
@@ -75,15 +172,15 @@ export default function AdminPortal({ activeSubTab }) {
       defaultRack = 'Rak E-01';
     }
 
-    setNewMedForm(prev => ({
+    setNewMedForm((prev) => ({
       ...prev,
       category: newCat,
-      base_unit: defaultBase,
-      large_unit_name: 'Box',
+      base_unit: editingMedId ? prev.base_unit : defaultBase,
+      large_unit_name: editingMedId ? prev.large_unit_name : 'Box',
       strip_ratio: defaultStrip,
       box_ratio: defaultBox,
-      rack_location: defaultRack,
-      code: generateMedCode(prev.name, newCat)
+      rack_location: editingMedId ? prev.rack_location : defaultRack,
+      code: editingMedId ? prev.code : generateMedCode(prev.name, newCat)
     }));
   };
 
@@ -107,9 +204,9 @@ export default function AdminPortal({ activeSubTab }) {
   const openEditMedModal = (med) => {
     setEditingMedId(med.id);
     const largeUnit = med.units?.find(
-      u => !u.is_base_unit && u.conversion_ratio > 1 && u.unit_name.toLowerCase() !== 'strip'
+      (u) => !u.is_base_unit && u.conversion_ratio > 1 && u.unit_name.toLowerCase() !== 'strip'
     );
-    const stripUnit = med.units?.find(u => u.unit_name.toLowerCase() === 'strip');
+    const stripUnit = med.units?.find((u) => u.unit_name.toLowerCase() === 'strip');
     setNewMedForm({
       name: med.name || '',
       code: med.code || '',
@@ -125,44 +222,6 @@ export default function AdminPortal({ activeSubTab }) {
     setAddMedModalOpen(true);
   };
 
-  const loadAllData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [medsRes, batchRes, kpiRes] = await Promise.all([
-        api.getMedicines(),
-        api.getBatches(),
-        api.getMedicineKpis()
-      ]);
-      setMedicines(Array.isArray(medsRes.data) ? medsRes.data : []);
-      setBatches(Array.isArray(batchRes.data) ? batchRes.data : []);
-      setKpis(kpiRes.data || null);
-    } catch (err) {
-      console.error('Gagal mengambil data:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAllData();
-  }, [loadAllData]);
-
-  // Real-time synchronization
-  useEffect(() => {
-    if (!socket) return;
-    const handleLiveRefresh = () => {
-      loadAllData();
-    };
-
-    socket.on('stock:updated', handleLiveRefresh);
-    socket.on('prescription:dispensed', handleLiveRefresh);
-
-    return () => {
-      socket.off('stock:updated', handleLiveRefresh);
-      socket.off('prescription:dispensed', handleLiveRefresh);
-    };
-  }, [socket, loadAllData]);
-
   const openRestock = (med = null) => {
     const targetMed = med || (medicines.length > 0 ? medicines[0] : null);
     setSelectedMedForRestock(targetMed);
@@ -172,7 +231,8 @@ export default function AdminPortal({ activeSubTab }) {
 
   const handleRestockSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedMedForRestock) return;
+    if (!selectedMedForRestock || isSubmittingRestock) return;
+    setIsSubmittingRestock(true);
     try {
       const res = await api.addBatch({
         medicine_id: selectedMedForRestock.id,
@@ -183,22 +243,23 @@ export default function AdminPortal({ activeSubTab }) {
         rack_location: restockForm.rack_location || selectedMedForRestock.rack_location
       });
       setRestockModalOpen(false);
-      setFeedback({
-        type: 'success',
-        message: res?.message || `Stok batch untuk ${selectedMedForRestock.name} berhasil ditambahkan.`
-      });
-      setTimeout(() => setFeedback(null), 4000);
+      showFeedback(
+        'success',
+        res?.message || `Stok batch untuk ${selectedMedForRestock.name} berhasil ditambahkan.`,
+        5000
+      );
       loadAllData();
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: 'Gagal menambah batch: ' + err.message
-      });
+      showFeedback('error', 'Gagal menambah batch: ' + err.message);
+    } finally {
+      setIsSubmittingRestock(false);
     }
   };
 
   const handleAddMedicineSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingMed) return;
+    setIsSubmittingMed(true);
     try {
       const units = [];
       const boxRatio = Number(newMedForm.box_ratio);
@@ -207,9 +268,11 @@ export default function AdminPortal({ activeSubTab }) {
 
       if (newMedForm.category === 'padat') {
         if (boxRatio > 1) units.push({ unit_name: largeUnitName, conversion_ratio: boxRatio });
-        if (stripRatio > 1 && stripRatio !== boxRatio) units.push({ unit_name: 'Strip', conversion_ratio: stripRatio });
-      } else {
-        if (boxRatio > 1) units.push({ unit_name: largeUnitName, conversion_ratio: boxRatio });
+        if (stripRatio > 1 && stripRatio !== boxRatio) {
+          units.push({ unit_name: 'Strip', conversion_ratio: stripRatio });
+        }
+      } else if (boxRatio > 1) {
+        units.push({ unit_name: largeUnitName, conversion_ratio: boxRatio });
       }
 
       const payload = {
@@ -235,56 +298,36 @@ export default function AdminPortal({ activeSubTab }) {
 
       setAddMedModalOpen(false);
       setEditingMedId(null);
-      setFeedback({ type: 'success', message: successMsg });
-      setTimeout(() => setFeedback(null), 4000);
+      showFeedback('success', successMsg, 5000);
       loadAllData();
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: (editingMedId ? 'Gagal memperbarui obat: ' : 'Gagal menambahkan obat: ') + err.message
-      });
+      showFeedback(
+        'error',
+        (editingMedId ? 'Gagal memperbarui obat: ' : 'Gagal menambahkan obat: ') + err.message
+      );
+    } finally {
+      setIsSubmittingMed(false);
     }
   };
 
   return (
-    <div className="space-y-4">
-      {/* In-app Feedback Banner */}
-      {feedback && (
+    <div className="space-y-4 pb-8">
+      <FeedbackBanner
+        type={feedback?.type || 'success'}
+        message={feedback?.message}
+        onDismiss={() => setFeedback(null)}
+      />
+
+      {(loading || refreshing) && activeSubTab !== 'user_management' && (
         <div
-          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs font-semibold shadow-2xs ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
+          role="status"
+          className="bg-[#e8f2fc] border border-[#b7d6f4] text-[#0f3d6b] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
         >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-slate-500 hover:text-slate-800 px-1.5 py-0.5 rounded cursor-pointer font-bold"
-            aria-label="Tutup pemberitahuan"
-          >
-            ✕
-          </button>
+          <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+          <span>Menyinkronkan data inventori klinik...</span>
         </div>
       )}
 
-      {/* Live sync progress indicator */}
-      {loading && (
-        <div className="bg-blue-50 border border-blue-200 text-blue-800 px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-2 animate-pulse shadow-2xs">
-          <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0" />
-          <span>Memperbarui data inventori & audit log...</span>
-        </div>
-      )}
-
-      {/* SubTab 1: Master Obat & Multi-Satuan */}
       {activeSubTab === 'inventory_master' && (
         <MedicineCatalogTab
           medicines={medicines}
@@ -299,7 +342,6 @@ export default function AdminPortal({ activeSubTab }) {
         />
       )}
 
-      {/* SubTab 2: Penerimaan Batch (Restock) */}
       {activeSubTab === 'restock_batches' && (
         <RestockBatchesTab
           batches={batches}
@@ -308,10 +350,9 @@ export default function AdminPortal({ activeSubTab }) {
         />
       )}
 
-      {/* SubTab 3: Tata Letak Rak Fisik & Manajemen Kompartemen */}
       {activeSubTab === 'logistics_overview' && (
         <RackLayoutTab
-          loading={loading}
+          loading={loading || refreshing}
           loadAllData={loadAllData}
           medicines={medicines}
           batches={batches}
@@ -321,27 +362,24 @@ export default function AdminPortal({ activeSubTab }) {
         />
       )}
 
-      {/* SubTab 5: Kelola Staf & Akun Pengguna */}
-      {activeSubTab === 'user_management' && (
-        <UserManagementTab />
-      )}
+      {activeSubTab === 'user_management' && <UserManagementTab />}
 
-      {/* Restock Modal */}
       <RestockBatchModal
         isOpen={restockModalOpen}
-        onClose={() => setRestockModalOpen(false)}
+        onClose={() => !isSubmittingRestock && setRestockModalOpen(false)}
         selectedMed={selectedMedForRestock}
         setSelectedMed={setSelectedMedForRestock}
         medicines={medicines}
         restockForm={restockForm}
         setRestockForm={setRestockForm}
         onSubmit={handleRestockSubmit}
+        isSubmitting={isSubmittingRestock}
       />
 
-      {/* Add / Edit Medicine Modal */}
       <AddMedicineModal
         isOpen={addMedModalOpen}
         onClose={() => {
+          if (isSubmittingMed) return;
           setAddMedModalOpen(false);
           setEditingMedId(null);
         }}
@@ -350,9 +388,9 @@ export default function AdminPortal({ activeSubTab }) {
         handleCategoryChange={handleCategoryChange}
         onSubmit={handleAddMedicineSubmit}
         isEditing={Boolean(editingMedId)}
+        isSubmitting={isSubmittingMed}
       />
 
-      {/* Detail Kompartemen & Cetak Label Rak Modal */}
       <RackDetailModal
         selectedRackDetail={selectedRackDetail}
         onClose={() => setSelectedRackDetail(null)}

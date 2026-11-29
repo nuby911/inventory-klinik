@@ -4,30 +4,64 @@
   --color-brand-navy: #155ea3;
   --color-brand-navy-dark: #0f3d6b;
   --color-brand-navy-light: #e8f2fc;
-  --color-brand-red: #ec1415;
-  --color-brand-red-dark: #c91011;
+  /* Accessible crimson (>= 5.6:1 contrast on white / #f8fbfe) */
+  --color-brand-red: #c81011;
+  --color-brand-red-dark: #991b1b;
   --color-brand-red-light: #fef2f2;
+  --ease-out-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
+  html {
+    font-size: 16px;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 0.875rem; /* 14px clinical operational baseline */
+    line-height: 1.5;
+    -webkit-tap-highlight-color: rgba(21, 94, 163, 0.14);
   }
-  
+
   .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  /* WCAG 2.2 SC 2.4.7 & 2.4.11: Visible keyboard focus & clear sticky chrome */
+  :focus {
+    scroll-margin-top: 96px;
+    scroll-margin-bottom: 88px;
+  }
+
+  :focus-visible {
+    outline: 2px solid #155ea3;
+    outline-offset: 2px;
+  }
+
+  header :focus-visible {
+    outline-color: #ffffff;
+  }
+
+  /* Tabular numerals across clinical tables & counters */
+  table,
+  table td,
+  table th,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 
 /* Custom subtle scrollbar */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: #f8fafc;
@@ -40,26 +74,176 @@
   background: #94a3b8;
 }
 
-/* Unified Print Styles for Etiket Stickers & Official Reports */
+/* Real modal & popover entry animations (composited transform + opacity only) */
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ui-modal-backdrop {
+  animation: ui-fade-in 150ms var(--ease-out-ui) both;
+}
+
+.ui-modal-panel {
+  animation: ui-sheet-up 210ms var(--ease-drawer) both;
+}
+
+@media (min-width: 640px) {
+  .ui-modal-panel {
+    animation: ui-pop-in 170ms var(--ease-out-ui) both;
+  }
+}
+
+.ui-popover-panel {
+  animation: ui-pop-in 140ms var(--ease-out-ui) both;
+}
+
+/* Native-feel horizontal chip scrolling without bulky scrollbars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hidden off-screen dedicated print containers for thermal receipt & formal A4 report */
+#etiket-print-root,
+#report-print-root {
+  display: none;
+}
+
+/* Unified Print Styles for Thermal Struk Obat, Formal Monochrome A4 Reports & Rack Labels */
 @media print {
-  body * {
+  /* Zero @page margin suppresses browser-injected header (date/title) and footer (URL/page) automatically */
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  @page thermal-receipt {
+    margin: 0;
+  }
+
+  /* Mode A: Printing Pharmacy Thermal Receipt / Label via top-level portal */
+  body.printing-etiket {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.printing-etiket > *:not(#etiket-print-root) {
+    display: none !important;
+  }
+
+  body.printing-etiket #etiket-print-root {
+    page: thermal-receipt;
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 2mm 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.printing-etiket #etiket-print-root[data-paper="80mm"] .thermal-sheet,
+  body.printing-etiket #etiket-print-root[data-paper="80mm"] .thermal-labels-wrap {
+    width: 76mm !important;
+    max-width: 76mm !important;
+    margin: 0 auto !important;
+  }
+
+  body.printing-etiket #etiket-print-root[data-paper="80mm"] .thermal-sheet {
+    padding: 2mm 2.5mm !important;
+  }
+
+  body.printing-etiket #etiket-print-root[data-paper="58mm"] .thermal-sheet,
+  body.printing-etiket #etiket-print-root[data-paper="58mm"] .thermal-labels-wrap {
+    width: 52mm !important;
+    max-width: 52mm !important;
+    margin: 0 auto !important;
+  }
+
+  body.printing-etiket #etiket-print-root[data-paper="58mm"] .thermal-sheet {
+    padding: 1.5mm 2mm !important;
+  }
+
+  /* Mode B: Printing Formal Monochrome A4 Clinic Report via top-level portal */
+  body.printing-report:not(.printing-etiket) {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.printing-report:not(.printing-etiket) > *:not(#report-print-root) {
+    display: none !important;
+  }
+
+  body.printing-report:not(.printing-etiket) #report-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.printing-report:not(.printing-etiket) #report-print-root thead {
+    display: table-header-group;
+  }
+
+  body.printing-report:not(.printing-etiket) #report-print-root tfoot {
+    display: table-footer-group;
+  }
+
+  body.printing-report:not(.printing-etiket) #report-print-root .report-data-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Mode C: Fallback Printing (e.g. Rack Detail Label #print-area) */
+  body:not(.printing-etiket):not(.printing-report) * {
     visibility: hidden;
   }
-  #etiket-printable, #etiket-printable *,
-  #print-area, #print-area * {
+  body:not(.printing-etiket):not(.printing-report) #print-area,
+  body:not(.printing-etiket):not(.printing-report) #print-area * {
     visibility: visible;
   }
-  #etiket-printable {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    margin: 0;
-    padding: 8px;
-    background: white;
-    color: black;
-  }
-  #print-area {
+  body:not(.printing-etiket):not(.printing-report) #print-area {
     position: absolute;
     left: 0;
     top: 0;
@@ -75,122 +259,98 @@
 }
 
 /* ───────────────────────────────────────────────────────────
-   Rumah Sunat Elnara Space & Atmosphere Animations
-   Hardware-accelerated (60 FPS) with GPU transforms
+   Rumah Sunat Elnara Login Atmosphere Animations
+   Strictly GPU-composited (transform & opacity only; no filter repaints)
    ─────────────────────────────────────────────────────────── */
-
-/* 1. Desktop Rocket Zero-Gravity Floating */
 @keyframes rocket-float-desktop {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(6px, -12px, 0) rotate(-1.5deg);
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-}
-
-/* 2. Rocket Engine Fiery Thruster Pulse */
-@keyframes rocket-engine-pulse {
   0%, 100% {
-    filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.45)) drop-shadow(0 0 25px rgba(234, 88, 12, 0.25));
+    transform: translate3d(0, 0, 0) rotate(0deg);
   }
   50% {
-    filter: drop-shadow(0 0 22px rgba(249, 115, 22, 0.85)) drop-shadow(0 0 40px rgba(245, 158, 11, 0.45));
+    transform: translate3d(5px, -10px, 0) rotate(-1.2deg);
   }
 }
 
-/* 3. Mobile Rocket Peeking Zero-Gravity Float */
 @keyframes rocket-float-mobile {
-  0% {
-    transform: scaleX(-1) rotate(-15deg) translate3d(0, 0, 0);
+  0%, 100% {
+    transform: scaleX(-1) rotate(-14deg) translate3d(0, 0, 0);
   }
   50% {
-    transform: scaleX(-1) rotate(-12deg) translate3d(-5px, -8px, 0);
-  }
-  100% {
-    transform: scaleX(-1) rotate(-15deg) translate3d(0, 0, 0);
+    transform: scaleX(-1) rotate(-11deg) translate3d(-4px, -6px, 0);
   }
 }
 
-/* 4. Clouds Ambient Horizontal Drift & Vertical Breathing */
 @keyframes cloud-drift-front {
-  0% {
+  0%, 100% {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(18px, -6px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(16px, -5px, 0);
   }
 }
 
 @keyframes cloud-drift-back {
-  0% {
+  0%, 100% {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(-24px, -10px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(-20px, -8px, 0);
   }
 }
 
-/* 5. Astronaut Logo Badge Subtle Space Levitation */
 @keyframes astronaut-levitate {
-  0% {
+  0%, 100% {
     transform: translate3d(0, 0, 0);
   }
   50% {
     transform: translate3d(0, -6px, 0);
   }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
 }
 
 .animate-rocket-desktop {
-  animation: rocket-float-desktop 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  will-change: transform;
-}
-
-.animate-engine-pulse {
-  animation: rocket-engine-pulse 2.2s ease-in-out infinite;
-  will-change: filter;
+  animation: rocket-float-desktop 4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 .animate-rocket-mobile {
-  animation: rocket-float-mobile 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  will-change: transform;
+  animation: rocket-float-mobile 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 .animate-clouds-front {
-  animation: cloud-drift-front 14s ease-in-out infinite;
-  will-change: transform;
+  animation: cloud-drift-front 16s ease-in-out infinite;
 }
 
 .animate-clouds-back {
-  animation: cloud-drift-back 22s ease-in-out infinite;
-  will-change: transform;
+  animation: cloud-drift-back 24s ease-in-out infinite;
 }
 
 .animate-astronaut-levitate {
-  animation: astronaut-levitate 5s ease-in-out infinite;
-  will-change: transform;
+  animation: astronaut-levitate 5.5s ease-in-out infinite;
 }
 
-/* Respect user accessibility motion settings */
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift-subtle {
+    transition: transform 200ms var(--ease-out-ui);
+  }
+  .hover-lift-subtle:hover {
+    transform: scale(1.02);
+  }
+}
+
+/* Respect user accessibility motion preferences (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   .animate-rocket-desktop,
-  .animate-engine-pulse,
   .animate-rocket-mobile,
   .animate-clouds-front,
   .animate-clouds-back,
-  .animate-astronaut-levitate {
+  .animate-astronaut-levitate,
+  .ui-modal-panel,
+  .ui-popover-panel {
     animation: none !important;
+  }
+  .ui-modal-backdrop {
+    animation: ui-fade-in 80ms linear both;
+  }
+  .hover-lift-subtle:hover {
+    transform: none;
   }
 }

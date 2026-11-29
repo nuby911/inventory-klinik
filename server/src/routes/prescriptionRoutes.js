@@ -19,7 +19,7 @@ const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
 // Semua   : read (dashboard analytics)
 // ─────────────────────────────────────────────
 router.get('/',               requireAuth, getPrescriptions);
-router.get('/:id',           requireAuth, getPrescriptionById);
+router.get('/:id',           requireAuth, requireRole(['dokter', 'apoteker']), getPrescriptionById);
 router.post('/',              requireAuth, requireRole(['dokter', 'apoteker']), createPrescription);
 router.patch('/:id/status',   requireAuth, requireRole(['apoteker', 'dokter']), updatePrescriptionStatus);
 router.post('/:id/dispense',  requireAuth, requireRole(['apoteker']), dispensePrescription);

@@ -27,6 +27,7 @@ function initSchema() {
         is_active INTEGER DEFAULT 1,
         phone TEXT,
         sip_number TEXT,
+        token_version INTEGER NOT NULL DEFAULT 1,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -90,6 +91,7 @@ function initSchema() {
         doctor_id INTEGER REFERENCES users(id),
         status TEXT CHECK (status IN ('pending', 'preparing', 'completed', 'cancelled')) DEFAULT 'pending',
         is_cito BOOLEAN DEFAULT 0,
+        prescription_type TEXT DEFAULT 'standard',
         notes TEXT,
         cancelled_by INTEGER REFERENCES users(id),
         cancelled_at DATETIME,
@@ -171,8 +173,17 @@ function initSchema() {
     if (!userCols.includes('sip_number')) {
       db.exec('ALTER TABLE users ADD COLUMN sip_number TEXT');
     }
-    db.prepare("UPDATE users SET sip_number = 'SIP.446.1/089/DINKES/2024', phone = '0812-3456-7890' WHERE role = 'dokter' AND (sip_number IS NULL OR sip_number = '')").run();
-    db.prepare("UPDATE users SET sip_number = 'STRA.19940815/STRA-KEMKES/2023', phone = '0813-9876-5432' WHERE role = 'apoteker' AND (sip_number IS NULL OR sip_number = '')").run();
+    if (!userCols.includes('token_version')) {
+      db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1');
+    }
+    db.prepare(`
+      UPDATE users
+      SET sip_number = 'STRA.19940815/STRA-KEMKES/2023',
+          phone = COALESCE(NULLIF(phone, ''), '0813-9876-5432')
+      WHERE email = 'apoteker@almedika.com'
+        AND role = 'apoteker'
+        AND (sip_number IS NULL OR sip_number = '')
+    `).run();
 
     // Prescriptions table migrations (cancelled_by, cancelled_at, cancellation_reason)
     const rxCols = db.pragma('table_info(prescriptions)').map(c => c.name);

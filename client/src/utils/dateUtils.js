@@ -36,7 +36,7 @@ export function formatTimeWIB(dateStr, includeSeconds = false) {
     minute: '2-digit',
     second: includeSeconds ? '2-digit' : undefined,
     timeZone: 'Asia/Jakarta'
-  }).replace('.', ':');
+  }).replaceAll('.', ':');
 
   return `${timeString} WIB`;
 }
@@ -84,7 +84,7 @@ export function formatDateTimeWIB(dateStr) {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: 'Asia/Jakarta'
-  }).replace('.', ':');
+  }).replaceAll('.', ':');
 
   return `${datePart} · ${timePart} WIB`;
 }
@@ -115,13 +115,16 @@ export function getCurrentLocalDateString() {
 }
 
 /**
- * Calculate difference in days until expiry date.
- * Positive = remaining days, 0 or Negative = expired.
+ * Calculate difference in calendar days (WIB) until expiry date.
+ * Positive = remaining days, 0 = expires today (still sellable in WIB), Negative = expired.
  */
 export function getDaysUntilExpiry(expiredDate) {
   if (!expiredDate) return null;
-  const exp = new Date(expiredDate);
-  const now = new Date();
-  return Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  const dateOnly = String(expiredDate).slice(0, 10);
+  const expMs = Date.parse(`${dateOnly}T00:00:00Z`);
+  if (isNaN(expMs)) return null;
+  const todayWib = getCurrentLocalDateString();
+  const todayMs = Date.parse(`${todayWib}T00:00:00Z`);
+  return Math.round((expMs - todayMs) / (1000 * 60 * 60 * 24));
 }
 

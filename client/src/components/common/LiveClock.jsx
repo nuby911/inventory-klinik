@@ -13,16 +13,16 @@ export default function LiveClock() {
   }, []);
 
   return (
-    <div className="flex items-center justify-between sm:justify-start gap-2 bg-black/25 hover:bg-black/35 border border-white/20 rounded-xl px-2.5 sm:px-3.5 py-1.5 backdrop-blur-md shadow-xs transition w-full sm:w-auto">
+    <div className="flex items-center justify-between sm:justify-start gap-2.5 bg-black/20 border border-white/15 rounded-lg px-3 py-1.5 w-full sm:w-auto shrink-0">
       <div className="flex items-center gap-1.5 min-w-0">
-        <Clock className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-emerald-400 shrink-0 animate-pulse" />
-        <span className="text-[11px] sm:text-xs font-semibold text-white truncate">
+        <Clock className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+        <span className="text-xs font-medium text-white truncate">
           {formatDateID(liveTime, 'full')}
         </span>
       </div>
-      <div className="flex items-center gap-1.5 pl-2 border-l border-white/20 shrink-0">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping hidden xs:inline-block" />
-        <span className="font-mono text-emerald-300 font-bold text-xs tracking-wider">
+      <div className="flex items-center gap-1.5 pl-2.5 border-l border-white/20 shrink-0">
+        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+        <span className="font-mono text-emerald-200 font-semibold text-xs tabular-nums">
           {formatTimeWIB(liveTime, true)}
         </span>
       </div>

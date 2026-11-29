@@ -47,7 +47,7 @@ export class ErrorBoundary extends React.Component {
               Komponen aplikasi mengalami kesalahan yang tidak terduga. Data Anda di server tetap aman dan tidak terpengaruh.
             </p>
 
-            {this.state.error && (
+            {import.meta.env.DEV && this.state.error && (
               <div className="mb-5 text-left bg-slate-100 dark:bg-slate-900/80 rounded-xl p-3 border border-slate-200 dark:border-slate-800 text-xs font-mono text-rose-600 dark:text-rose-400 overflow-x-auto max-h-32">
                 {this.state.error.toString()}
               </div>

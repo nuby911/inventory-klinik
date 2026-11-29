@@ -44,12 +44,12 @@ function getMedicines(req, res) {
     `;
     const params = [];
 
-    if (category && category !== 'all' && category !== 'Semua') {
+    if (typeof category === 'string' && category && category !== 'all' && category !== 'Semua') {
       query += ` AND LOWER(v.category) = LOWER(?)`;
       params.push(category);
     }
 
-    if (search) {
+    if (typeof search === 'string' && search.trim()) {
       query += ` AND (LOWER(v.name) LIKE ? OR LOWER(v.code) LIKE ? OR LOWER(COALESCE(v.bpom_nie, '')) LIKE ? OR LOWER(COALESCE(v.barcode, '')) LIKE ?)`;
       const term = `%${search.toLowerCase()}%`;
       params.push(term, term, term, term);
@@ -111,7 +111,7 @@ function getMedicines(req, res) {
       };
     });
 
-    if (status) {
+    if (typeof status === 'string' && status) {
       const filtered = enriched.filter(m => m.stockStatus.toLowerCase() === status.toLowerCase());
       return res.json({ success: true, data: filtered });
     }
@@ -119,7 +119,7 @@ function getMedicines(req, res) {
     res.json({ success: true, data: enriched });
   } catch (error) {
     console.error('getMedicines error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat katalog obat.' });
   }
 }
 
@@ -181,6 +181,9 @@ function createMedicine(req, res) {
       });
     }
 
+    const parsedMinAlert = min_stock_alert !== undefined ? Number(min_stock_alert) : 10;
+    const safeMinAlert = Number.isFinite(parsedMinAlert) && parsedMinAlert >= 0 ? Math.floor(parsedMinAlert) : 10;
+
     const insertTx = db.transaction(() => {
       const info = db.prepare(`
         INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode)
@@ -190,11 +193,11 @@ function createMedicine(req, res) {
         trimmedName,
         resolvedCategory,
         trimmedBaseUnit,
-        min_stock_alert ? Math.max(0, Number(min_stock_alert)) : 10,
-        (rack_location && rack_location.trim()) || 'Rak Umum',
-        contraindications?.trim() || null,
-        bpom_nie?.trim() || null,
-        barcode?.trim() || null
+        safeMinAlert,
+        (typeof rack_location === 'string' && rack_location.trim()) || 'Rak Umum',
+        typeof contraindications === 'string' && contraindications.trim() ? contraindications.trim() : null,
+        typeof bpom_nie === 'string' && bpom_nie.trim() ? bpom_nie.trim() : null,
+        typeof barcode === 'string' && barcode.trim() ? barcode.trim() : null
       );
 
       const medId = info.lastInsertRowid;
@@ -205,15 +208,23 @@ function createMedicine(req, res) {
         VALUES (?, ?, 1, 1)
       `).run(medId, trimmedBaseUnit);
 
-      // Insert extra units
+      // Insert extra units (strict positive integer ratio)
       if (units && Array.isArray(units)) {
         const insertUnit = db.prepare(`
           INSERT INTO medicine_units (medicine_id, unit_name, conversion_ratio, is_base_unit)
           VALUES (?, ?, ?, 0)
         `);
         for (const u of units) {
-          if (u.unit_name && u.unit_name.toLowerCase() !== trimmedBaseUnit.toLowerCase() && Number(u.conversion_ratio) > 1) {
-            insertUnit.run(medId, u.unit_name.trim(), Number(u.conversion_ratio));
+          const ratio = Number(u.conversion_ratio);
+          if (
+            typeof u.unit_name === 'string' &&
+            u.unit_name.trim() &&
+            u.unit_name.trim().toLowerCase() !== trimmedBaseUnit.toLowerCase() &&
+            Number.isFinite(ratio) &&
+            Number.isInteger(ratio) &&
+            ratio > 1
+          ) {
+            insertUnit.run(medId, u.unit_name.trim(), ratio);
           }
         }
       }
@@ -225,7 +236,7 @@ function createMedicine(req, res) {
     res.status(201).json({ success: true, message: 'Master obat berhasil ditambahkan', medicineId: newMedId });
   } catch (error) {
     console.error('createMedicine error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat menambahkan obat.' });
   }
 }
 
@@ -301,6 +312,13 @@ function updateMedicine(req, res) {
       });
     }
 
+    const trimmedName = typeof name === 'string' && name.trim() ? name.trim() : null;
+    const trimmedRack = typeof rack_location === 'string' && rack_location.trim() ? rack_location.trim() : null;
+    const parsedMinAlert = min_stock_alert !== undefined ? Number(min_stock_alert) : existing.min_stock_alert;
+    const safeMinAlert = Number.isFinite(parsedMinAlert) && parsedMinAlert >= 0
+      ? Math.floor(parsedMinAlert)
+      : existing.min_stock_alert;
+
     const updateTx = db.transaction(() => {
       db.prepare(`
         UPDATE medicines SET
@@ -313,13 +331,13 @@ function updateMedicine(req, res) {
           barcode = ?
         WHERE id = ?
       `).run(
-        name ? name.trim() : null,
+        trimmedName,
         resolvedCategory,
-        min_stock_alert !== undefined ? Math.max(0, Number(min_stock_alert)) : existing.min_stock_alert,
-        rack_location ? rack_location.trim() : null,
-        contraindications !== undefined ? (contraindications ? contraindications.trim() : null) : existing.contraindications,
-        bpom_nie !== undefined ? (bpom_nie ? bpom_nie.trim() : null) : existing.bpom_nie,
-        barcode !== undefined ? (barcode ? barcode.trim() : null) : existing.barcode,
+        safeMinAlert,
+        trimmedRack,
+        contraindications !== undefined ? (typeof contraindications === 'string' && contraindications.trim() ? contraindications.trim() : null) : existing.contraindications,
+        bpom_nie !== undefined ? (typeof bpom_nie === 'string' && bpom_nie.trim() ? bpom_nie.trim() : null) : existing.bpom_nie,
+        barcode !== undefined ? (typeof barcode === 'string' && barcode.trim() ? barcode.trim() : null) : existing.barcode,
         id
       );
 
@@ -330,8 +348,16 @@ function updateMedicine(req, res) {
           VALUES (?, ?, ?, 0)
         `);
         for (const u of units) {
-          if (u.unit_name && u.unit_name.toLowerCase() !== existing.base_unit.toLowerCase() && Number(u.conversion_ratio) > 1) {
-            insertUnit.run(id, u.unit_name.trim(), Number(u.conversion_ratio));
+          const ratio = Number(u.conversion_ratio);
+          if (
+            typeof u.unit_name === 'string' &&
+            u.unit_name.trim() &&
+            u.unit_name.trim().toLowerCase() !== existing.base_unit.toLowerCase() &&
+            Number.isFinite(ratio) &&
+            Number.isInteger(ratio) &&
+            ratio > 1
+          ) {
+            insertUnit.run(id, u.unit_name.trim(), ratio);
           }
         }
       }
@@ -343,7 +369,7 @@ function updateMedicine(req, res) {
     res.json({ success: true, message: 'Data master obat berhasil diperbarui.', data: updated });
   } catch (error) {
     console.error('updateMedicine error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memperbarui obat.' });
   }
 }
 

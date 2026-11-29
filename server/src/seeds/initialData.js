@@ -12,7 +12,7 @@ function seedDatabase() {
   console.log('Seeding initial clinical data...');
 
   const insertUser = db.prepare(`
-    INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)
+    INSERT INTO users (name, email, password_hash, role, phone, sip_number) VALUES (?, ?, ?, ?, ?, ?)
   `);
 
   const insertPatient = db.prepare(`
@@ -46,11 +46,12 @@ function seedDatabase() {
   `);
 
   const runSeed = db.transaction(() => {
-    // 1. Users with standard bcrypt password hashes
+    // 1. Users with standard bcrypt password hashes & clinical credentials
     const defaultHash = bcrypt.hashSync('password123', 10);
-    const u1 = insertUser.run('Dokter', 'dokter@almedika.com', defaultHash, 'dokter').lastInsertRowid;
-    const u2 = insertUser.run('Apoteker', 'apoteker@almedika.com', defaultHash, 'apoteker').lastInsertRowid;
-    const u3 = insertUser.run('Logistik', 'admin@almedika.com', defaultHash, 'admin').lastInsertRowid;
+    const u1 = insertUser.run('dr. Andrianus Mooy', 'andrianus@almedika.com', defaultHash, 'dokter', '0857-8332-3019', null).lastInsertRowid;
+    insertUser.run('dr. Puty Annisa Prilina', 'puty@almedika.com', defaultHash, 'dokter', '0857-8332-3019', null);
+    const u2 = insertUser.run('apt. Ratna Dewi', 'apoteker@almedika.com', defaultHash, 'apoteker', '0813-9876-5432', 'STRA.19940815/STRA-KEMKES/2023').lastInsertRowid;
+    const u3 = insertUser.run('Admin Logistik', 'admin@almedika.com', defaultHash, 'admin', '0857-8332-3019', null).lastInsertRowid;
 
     // 2. Patients (matching Stitch prototype: Budi Santoso)
     const p1 = insertPatient.run('RM-2026-0842', 'Budi Santoso', 'L', '1984-03-12', '0812-3456-7890', 'O+', 68.0, 'BPJS Mandiri', 'Penisilin / Golongan Beta-Laktam').lastInsertRowid;

@@ -90,6 +90,38 @@ describe('Security RBAC & Clinical Safety Guards (Integration Tests)', () => {
       assert.notStrictEqual(etiketBody.data[0].batchNumber, '-');
     });
 
+    it('should default OTC walk-in sale without buyer inputs to Pembeli Umum and exclude it from registered patient list', async () => {
+      const res = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-role': 'apoteker',
+          'x-user-id': '2'
+        },
+        body: JSON.stringify({
+          prescription_type: 'otc',
+          direct_dispense: true,
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 4, dosage_instruction: '3x1' }]
+        })
+      });
+
+      assert.strictEqual(res.status, 201);
+      const body = await res.json();
+      assert.strictEqual(body.success, true);
+      assert.strictEqual(body.data.patient_name, 'Pembeli Umum');
+      assert.strictEqual(body.data.medical_record_number, 'UMUM');
+
+      const patientsRes = await fetch(`${serverInfo.url}/api/patients`, {
+        headers: { 'x-user-role': 'dokter', 'x-user-id': '1' }
+      });
+      assert.strictEqual(patientsRes.status, 200);
+      const patientsBody = await patientsRes.json();
+      assert.ok(
+        patientsBody.data.every((p) => p.medical_record_number !== 'UMUM' && !p.medical_record_number.startsWith('APT-')),
+        'Walk-in Pembeli Umum records should not pollute registered patients roster'
+      );
+    });
+
     it('should allow Apoteker to register a new patient via POST /api/patients', async () => {
       const res = await fetch(`${serverInfo.url}/api/patients`, {
         method: 'POST',

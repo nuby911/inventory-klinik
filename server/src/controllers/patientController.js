@@ -3,10 +3,10 @@ const db = require('../config/database');
 function getPatients(req, res) {
   try {
     const { search } = req.query;
-    let query = `SELECT * FROM patients WHERE 1=1`;
+    let query = `SELECT * FROM patients WHERE medical_record_number != 'UMUM' AND medical_record_number NOT LIKE 'APT-%'`;
     const params = [];
 
-    if (search) {
+    if (typeof search === 'string' && search.trim()) {
       query += ` AND (LOWER(name) LIKE ? OR LOWER(medical_record_number) LIKE ?)`;
       params.push(`%${search.toLowerCase()}%`, `%${search.toLowerCase()}%`);
     }
@@ -16,7 +16,7 @@ function getPatients(req, res) {
     res.json({ success: true, data: patients });
   } catch (error) {
     console.error('getPatients error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat data pasien.' });
   }
 }
 
@@ -92,14 +92,25 @@ function createPatient(req, res) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
+    let safeWeight = null;
+    if (weight_kg !== undefined && weight_kg !== null && String(weight_kg).trim() !== '') {
+      const parsedWeight = Number(weight_kg);
+      if (!Number.isFinite(parsedWeight) || parsedWeight <= 0 || parsedWeight > 500) {
+        return res.status(400).json({ success: false, message: 'Berat badan pasien harus bernilai angka positif yang valid (kg).' });
+      }
+      safeWeight = parsedWeight;
+    }
+
+    const safeBloodType = typeof blood_type === 'string' && blood_type.trim() ? blood_type.trim() : null;
+
     const result = insertStmt.run(
       rm,
       trimmedName,
       cleanGender,
       date_of_birth || null,
       phone || null,
-      blood_type || 'O+',
-      weight_kg ? Number(weight_kg) : 60,
+      safeBloodType,
+      safeWeight,
       insurance_type || 'Umum',
       allergies || 'Tidak Ada'
     );
@@ -113,7 +124,7 @@ function createPatient(req, res) {
     });
   } catch (error) {
     console.error('createPatient error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat mendaftarkan pasien.' });
   }
 }
 

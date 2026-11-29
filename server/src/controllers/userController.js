@@ -1,6 +1,15 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function disconnectUserSockets(req, userId) {
+  const io = req.app?.get?.('io');
+  if (io && typeof io.in === 'function') {
+    io.in(`user:${userId}`).disconnectSockets(true);
+  }
+}
+
 /**
  * List all users (Admin only)
  */
@@ -16,7 +25,7 @@ function getUsers(req, res) {
     res.json({ success: true, data: users });
   } catch (error) {
     console.error('getUsers error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat daftar staf.' });
   }
 }
 
@@ -31,12 +40,12 @@ async function createUser(req, res) {
       return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi.' });
     }
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
       return res.status(400).json({ success: false, message: 'Alamat email tidak valid.' });
     }
 
-    if (!password || typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({ success: false, message: 'Password minimal 6 karakter.' });
+    if (!password || typeof password !== 'string' || password.trim().length < 6) {
+      return res.status(400).json({ success: false, message: 'Password minimal 6 karakter (bukan spasi).' });
     }
 
     const validRoles = ['admin', 'dokter', 'apoteker'];
@@ -62,8 +71,8 @@ async function createUser(req, res) {
       trimmedEmail,
       password_hash,
       role,
-      phone ? phone.trim() : null,
-      sip_number ? sip_number.trim() : null
+      phone && typeof phone === 'string' ? phone.trim() : null,
+      sip_number && typeof sip_number === 'string' ? sip_number.trim() : null
     );
 
     const newUser = db.prepare(`
@@ -78,7 +87,7 @@ async function createUser(req, res) {
     });
   } catch (error) {
     console.error('createUser error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat membuat akun staf.' });
   }
 }
 
@@ -99,13 +108,26 @@ async function updateUser(req, res) {
       return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi.' });
     }
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
       return res.status(400).json({ success: false, message: 'Alamat email tidak valid.' });
     }
 
     const validRoles = ['admin', 'dokter', 'apoteker'];
     if (!role || !validRoles.includes(role)) {
       return res.status(400).json({ success: false, message: 'Role harus salah satu dari: admin, dokter, apoteker.' });
+    }
+
+    // Safeguard: cannot demote the last active admin
+    if (user.role === 'admin' && role !== 'admin' && user.is_active !== 0) {
+      const remainingAdmins = db
+        .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?")
+        .get(id);
+      if (remainingAdmins.count === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Aksi Dibatalkan: Ini adalah satu-satunya akun Administrator yang aktif dalam sistem.'
+        });
+      }
     }
 
     const trimmedEmail = email.trim().toLowerCase();
@@ -118,26 +140,37 @@ async function updateUser(req, res) {
 
     // Update password if provided
     let password_hash = user.password_hash;
+    let passwordChanged = false;
     if (password && typeof password === 'string' && password.trim()) {
-      if (password.length < 6) {
+      if (password.trim().length < 6) {
         return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
       }
       password_hash = await bcrypt.hash(password, 10);
+      passwordChanged = true;
     }
+
+    const roleChanged = user.role !== role;
+    const shouldRevokeSessions = passwordChanged || roleChanged;
 
     db.prepare(`
       UPDATE users 
-      SET name = ?, email = ?, password_hash = ?, role = ?, phone = ?, sip_number = ?
+      SET name = ?, email = ?, password_hash = ?, role = ?, phone = ?, sip_number = ?,
+          token_version = CASE WHEN ? = 1 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END
       WHERE id = ?
     `).run(
       name.trim(),
       trimmedEmail,
       password_hash,
       role,
-      phone ? phone.trim() : null,
-      sip_number ? sip_number.trim() : null,
+      phone && typeof phone === 'string' ? phone.trim() : null,
+      sip_number && typeof sip_number === 'string' ? sip_number.trim() : null,
+      shouldRevokeSessions ? 1 : 0,
       id
     );
+
+    if (shouldRevokeSessions) {
+      disconnectUserSockets(req, id);
+    }
 
     const updatedUser = db.prepare(`
       SELECT id, name, email, role, is_active, phone, sip_number, created_at 
@@ -151,7 +184,7 @@ async function updateUser(req, res) {
     });
   } catch (error) {
     console.error('updateUser error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memperbarui akun.' });
   }
 }
 
@@ -176,8 +209,10 @@ function toggleUserStatus(req, res) {
       });
     }
 
-    // Safeguard: cannot deactivate the last active admin
-    if (user.role === 'admin' && (is_active === 0 || is_active === false)) {
+    const nextStatus = is_active === true || is_active === 1 || is_active === '1' ? 1 : 0;
+
+    // Safeguard: cannot deactivate the last active admin (evaluated on normalized nextStatus)
+    if (user.role === 'admin' && nextStatus === 0) {
       const remainingAdmins = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?").get(id);
       if (remainingAdmins.count === 0) {
         return res.status(400).json({
@@ -187,15 +222,16 @@ function toggleUserStatus(req, res) {
       }
     }
 
-    const nextStatus = is_active ? 1 : 0;
-    db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(nextStatus, id);
+    db.prepare(`
+      UPDATE users
+      SET is_active = ?,
+          token_version = CASE WHEN ? = 0 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END
+      WHERE id = ?
+    `).run(nextStatus, nextStatus, id);
 
     // Security Hardening: Immediately disconnect active WebSocket sessions if user is deactivated
     if (nextStatus === 0) {
-      const io = req.app.get('io');
-      if (io && typeof io.in === 'function') {
-        io.in(`user:${id}`).disconnectSockets(true);
-      }
+      disconnectUserSockets(req, id);
     }
 
     res.json({
@@ -205,7 +241,7 @@ function toggleUserStatus(req, res) {
     });
   } catch (error) {
     console.error('toggleUserStatus error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memperbarui status akun.' });
   }
 }
 
@@ -217,11 +253,11 @@ async function changePassword(req, res) {
     const userId = req.user?.id;
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
+    if (!currentPassword || !newPassword || typeof currentPassword !== 'string') {
       return res.status(400).json({ success: false, message: 'Password saat ini dan password baru wajib diisi.' });
     }
 
-    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    if (typeof newPassword !== 'string' || newPassword.trim().length < 6) {
       return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
     }
 
@@ -236,7 +272,10 @@ async function changePassword(req, res) {
     }
 
     const newHash = await bcrypt.hash(newPassword, 10);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newHash, userId);
+    db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?')
+      .run(newHash, userId);
+
+    disconnectUserSockets(req, userId);
 
     res.json({
       success: true,
@@ -244,7 +283,7 @@ async function changePassword(req, res) {
     });
   } catch (error) {
     console.error('changePassword error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat mengubah password.' });
   }
 }
 

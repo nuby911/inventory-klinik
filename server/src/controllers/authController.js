@@ -3,6 +3,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../middlewares/authMiddleware');
 
+// Precomputed valid bcrypt hash used to equalize timing when email does not exist
+const DUMMY_PASSWORD_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+
 async function login(req, res) {
   try {
     const { email, password, role } = req.body;
@@ -21,23 +24,41 @@ async function login(req, res) {
       });
     }
 
+    if (role !== undefined && role !== null && typeof role !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Format peran portal tidak valid.'
+      });
+    }
+
     const trimmedEmail = email.trim();
 
     // Find user strictly by email
     const user = db.prepare(`
-      SELECT id, name, email, password_hash, role, is_active, phone, sip_number 
+      SELECT id, name, email, password_hash, role, is_active, phone, sip_number,
+             COALESCE(token_version, 1) AS token_version
       FROM users 
       WHERE LOWER(email) = LOWER(?)
     `).get(trimmedEmail);
 
-    if (!user) {
+    // Password verification FIRST (prevents unauthenticated email/status/role enumeration)
+    const hasValidHash = Boolean(
+      user?.password_hash &&
+      (user.password_hash.startsWith('$2a$') || user.password_hash.startsWith('$2b$'))
+    );
+    const passwordValid = await bcrypt.compare(
+      password,
+      hasValidHash ? user.password_hash : DUMMY_PASSWORD_HASH
+    );
+
+    if (!user || !hasValidHash || !passwordValid) {
       return res.status(401).json({ 
         success: false, 
         message: 'Email atau password tidak valid.' 
       });
     }
 
-    // Check account status
+    // Check account status only after valid credential proof
     if (user.is_active === 0) {
       return res.status(403).json({
         success: false,
@@ -53,29 +74,17 @@ async function login(req, res) {
       });
     }
 
-    // Password verification: strictly bcrypt
-    let passwordValid = false;
-    if (user.password_hash && (user.password_hash.startsWith('$2a$') || user.password_hash.startsWith('$2b$'))) {
-      passwordValid = await bcrypt.compare(password, user.password_hash);
-    }
-
-    if (!passwordValid) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Email atau password tidak valid.' 
-      });
-    }
-
-    // Generate cryptographically signed JWT token
+    // Generate cryptographically signed JWT token pinned to HS256 with token_version claim
     const token = jwt.sign(
       {
         id: user.id,
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        tv: user.token_version || 1
       },
       JWT_SECRET,
-      { expiresIn: '12h' }
+      { algorithm: 'HS256', expiresIn: '12h' }
     );
 
     const userData = {

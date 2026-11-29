@@ -15,6 +15,10 @@ const populateIndonesianMedicines = require('./seeds/populateIndonesianMedicines
 const { JWT_SECRET } = require('./middlewares/authMiddleware');
 
 const app = express();
+if (process.env.TRUST_PROXY) {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set('trust proxy', Number.isFinite(hops) ? hops : 1);
+}
 const server = http.createServer(app);
 
 // Security Headers (Defense-in-depth)
@@ -39,7 +43,7 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()) 
   : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5000'];
 
-const isDev = process.env.NODE_ENV !== 'production';
+const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
 
 function isOriginAllowed(origin) {
   if (!origin) return true;
@@ -69,7 +73,9 @@ const corsOptions = {
     if (isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    return callback(new Error(`Akses ditolak oleh kebijakan CORS Klinik Almedika untuk origin: ${origin}`));
+    const corsErr = new Error('Akses ditolak oleh kebijakan CORS Klinik El Medika.');
+    corsErr.status = 403;
+    return callback(corsErr);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
@@ -86,11 +92,16 @@ io.use((socket, next) => {
     return next(new Error('Autentikasi WebSocket gagal: token JWT diperlukan.'));
   }
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    // Security Hardening: verify active status in database to prevent zombie sessions
-    const user = db.prepare('SELECT id, role, is_active FROM users WHERE id = ?').get(decoded.id);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    // Security Hardening: verify active status & token_version in database to prevent zombie sessions
+    const user = db
+      .prepare('SELECT id, role, is_active, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?')
+      .get(decoded.id);
     if (!user || user.is_active === 0) {
       return next(new Error('Autentikasi WebSocket ditolak: Akun pengguna tidak aktif atau dinonaktifkan.'));
+    }
+    if (decoded.tv !== undefined && Number(decoded.tv) !== Number(user.token_version)) {
+      return next(new Error('Autentikasi WebSocket ditolak: Sesi telah berakhir karena perubahan akun.'));
     }
     socket.user = { id: user.id, role: user.role };
     socket.join(`user:${user.id}`);
@@ -111,7 +122,7 @@ app.set('io', io);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'OK',
-    service: 'Klinik Almedika SIM Farmasi & Rawat Jalan Backend',
+    service: 'Klinik El Medika SIM Farmasi & Rawat Jalan Backend',
     timestamp: new Date().toISOString()
   });
 });
@@ -132,11 +143,15 @@ if (fs.existsSync(distPath)) {
 }
 
 // Global Centralized JSON Error Handler (Anti-leakage)
-app.use((err, req, res, next) => {
-  console.error('[Klinik Almedika Server Error]', err);
-  res.status(err.status || 500).json({
+app.use((err, req, res, _next) => {
+  console.error('[Klinik El Medika Server Error]', err);
+  const status = err.status || err.statusCode || 500;
+  const isClientError = status >= 400 && status < 500;
+  res.status(status).json({
     success: false,
-    message: err.message || 'Terjadi kesalahan sistem internal pada server klinik.'
+    message: isClientError
+      ? (err.message || 'Permintaan tidak valid.')
+      : 'Terjadi kesalahan sistem internal pada server klinik.'
   });
 });
 
@@ -150,18 +165,20 @@ io.on('connection', (socket) => {
 });
 
 if (require.main === module) {
-  // Run Seed Data
-  try {
-    seedDatabase();
-    populateIndonesianMedicines();
-  } catch (err) {
-    console.error('Error during database seeding:', err);
+  // Seed demo data only outside production unless explicitly opted in via SEED_DEMO_DATA=true
+  if (process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_DATA === 'true') {
+    try {
+      seedDatabase();
+      populateIndonesianMedicines();
+    } catch (err) {
+      console.error('Error during database seeding:', err);
+    }
   }
 
   const PORT = process.env.PORT || 5000;
   server.listen(PORT, () => {
     console.log(`====================================================`);
-    console.log(`  Klinik Almedika Backend Running on Port ${PORT}`);
+    console.log(`  Klinik El Medika Backend Running on Port ${PORT}`);
     console.log(`  REST API:   http://localhost:${PORT}/api`);
     console.log(`  Socket.io:  ws://localhost:${PORT}`);
     console.log(`====================================================`);

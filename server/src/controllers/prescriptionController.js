@@ -63,14 +63,21 @@ function getPrescriptions(req, res) {
       params.push(status);
     }
 
-    // Emergency CITO prescriptions always prioritized at the top of the queue
-    query += ` ORDER BY p.is_cito DESC, p.created_at DESC`;
+    query += ` ORDER BY p.created_at DESC`;
 
-    const prescriptions = db.prepare(query).all(...params);
+    const rawPrescriptions = db.prepare(query).all(...params);
+    const isAdminLogistics = req.user?.role === 'admin';
+    const prescriptions = isAdminLogistics
+      ? rawPrescriptions.map((row) => {
+          const { allergies: _a, date_of_birth: _d, blood_type: _b, weight_kg: _w, notes: _n, ...safeRow } = row;
+          return safeRow;
+        })
+      : rawPrescriptions;
+
     res.json({ success: true, data: prescriptions });
   } catch (error) {
     console.error('getPrescriptions error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat daftar resep.' });
   }
 }
 
@@ -138,13 +145,20 @@ function createPrescription(req, res) {
       });
     }
 
-    const isOtc = prescription_type === 'otc' || userRole === 'apoteker';
+    if (prescription_type === 'otc' && userRole !== 'apoteker') {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses Ditolak: Transaksi Pembelian Umum (OTC) hanya dapat dibuat oleh Apoteker.'
+      });
+    }
+
+    const isOtc = userRole === 'apoteker';
     const effectiveType = isOtc ? 'otc' : 'standard';
 
-    // Walk-in buyer support: if neither ID nor name given for OTC, default to walk-in buyer
+    // Walk-in buyer support: default OTC transactions cleanly to 'Pembeli Umum'
     const effectivePatientName = (patient_name && typeof patient_name === 'string' && patient_name.trim())
       ? patient_name.trim()
-      : (!patient_id && isOtc ? 'Pembeli Umum (Apotek)' : patient_name);
+      : (!patient_id && isOtc ? 'Pembeli Umum' : patient_name);
 
     if ((!patient_id && !effectivePatientName) || !items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Data pasien/pembeli dan item resep wajib diisi' });
@@ -165,11 +179,20 @@ function createPrescription(req, res) {
       }
     }
 
-    // Safety Contraindication, Stock Warning & Discrete Integer Validation
+    // Validate patient existence upfront if patient_id is provided
+    let allergiesToCheck = patient_allergies;
+    if (patient_id) {
+      const existingPatient = db.prepare('SELECT id, allergies FROM patients WHERE id = ?').get(patient_id);
+      if (!existingPatient) {
+        return res.status(404).json({ success: false, message: 'Data pasien tidak ditemukan.' });
+      }
+      allergiesToCheck = existingPatient.allergies;
+    }
+
+    // Safety Contraindication, Stock Warning & Discrete Integer Validation (compute qtyBaseUnit once per item)
     const warnings = [];
-    const allergiesToCheck = patient_id 
-      ? db.prepare('SELECT allergies FROM patients WHERE id = ?').get(patient_id)?.allergies 
-      : patient_allergies;
+    const preparedItems = [];
+    const cumulativeDemand = new Map();
 
     for (const item of items) {
       const med = db.prepare('SELECT id, name, category, base_unit, contraindications FROM medicines WHERE id = ?').get(item.medicine_id);
@@ -177,10 +200,15 @@ function createPrescription(req, res) {
         return res.status(404).json({ success: false, message: `Obat ID ${item.medicine_id} tidak ditemukan dalam katalog klinik.` });
       }
 
-      const qtyBaseUnit = convertToBaseUnit(item.medicine_id, item.unit_selected, item.quantity_input);
+      let qtyBaseUnit;
+      try {
+        qtyBaseUnit = convertToBaseUnit(item.medicine_id, item.unit_selected, item.quantity_input);
+      } catch (convErr) {
+        return res.status(400).json({ success: false, message: convErr.message || 'Satuan obat tidak valid.' });
+      }
 
-      // Integer quantity validation for solid medicines (prevents decimal tablets in inventory)
-      if (!item.is_racikan && (med.category === 'padat' || ['Tablet', 'Kapsul', 'Butir', 'Kaplet'].includes(med.base_unit))) {
+      // Unconditional integer quantity validation for solid medicines (prevents decimal tablets in inventory)
+      if (med.category === 'padat' || ['Tablet', 'Kapsul', 'Butir', 'Kaplet'].includes(med.base_unit)) {
         if (!Number.isInteger(qtyBaseUnit)) {
           return res.status(400).json({
             success: false,
@@ -193,7 +221,13 @@ function createPrescription(req, res) {
       if (allergiesToCheck && med.contraindications) {
         const hasConflict = checkAllergyConflict(allergiesToCheck, med.contraindications);
         if (hasConflict) {
-          if (!req.body.clinical_override && !isOtc && req.body.block_on_contraindication) {
+          const validOverride =
+            userRole === 'dokter' &&
+            Boolean(req.body.clinical_override) &&
+            typeof req.body.override_justification === 'string' &&
+            req.body.override_justification.trim().length > 0;
+
+          if (!validOverride && !isOtc && req.body.block_on_contraindication) {
             return res.status(422).json({
               success: false,
               code: 'CLINICAL_CONTRAINDICATION_BLOCKED',
@@ -205,15 +239,23 @@ function createPrescription(req, res) {
         }
       }
 
-      // 2. Pre-check sellable stock in apotek
+      preparedItems.push({ item, med, qtyBaseUnit });
+      cumulativeDemand.set(med.id, {
+        med,
+        totalNeeded: (cumulativeDemand.get(med.id)?.totalNeeded || 0) + qtyBaseUnit
+      });
+    }
+
+    // 2. Cumulative sellable stock pre-check per medicine
+    for (const { med, totalNeeded } of cumulativeDemand.values()) {
       const sellableStock = db.prepare(`
         SELECT COALESCE(SUM(stock_qty), 0) as stock 
         FROM medicine_batches 
         WHERE medicine_id = ? AND stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
-      `).get(item.medicine_id)?.stock || 0;
+      `).get(med.id)?.stock || 0;
 
-      if (sellableStock < qtyBaseUnit) {
-        warnings.push(`PERINGATAN STOK: Sisa stok aktif '${med.name}' di apotek (${sellableStock} ${med.base_unit}) kurang dari jumlah resep (${qtyBaseUnit} ${med.base_unit}). Resep tetap dikirim namun memerlukan restock sebelum penyerahan.`);
+      if (sellableStock < totalNeeded) {
+        warnings.push(`PERINGATAN STOK: Sisa stok aktif '${med.name}' di apotek (${sellableStock} ${med.base_unit}) kurang dari jumlah resep (${totalNeeded} ${med.base_unit}). Resep tetap dikirim namun memerlukan restock sebelum penyerahan.`);
       }
     }
 
@@ -234,27 +276,40 @@ function createPrescription(req, res) {
       let resolvedPatientId = patient_id;
 
       if (!resolvedPatientId && effectivePatientName) {
-        const pMaxRow = db.prepare('SELECT MAX(id) as maxId FROM patients').get();
-        const pNextNum = (pMaxRow?.maxId || 0) + 1;
-        const rmPrefix = isOtc ? 'APT' : 'RM';
-        let rm = `${rmPrefix}-${year}-${String(pNextNum).padStart(4, '0')}`;
-        const existingRM = db.prepare('SELECT id FROM patients WHERE medical_record_number = ?').get(rm);
-        if (existingRM) {
-          rm = `${rm}-${Math.floor(100 + Math.random() * 900)}`;
+        if (isOtc && effectivePatientName.toLowerCase() === 'pembeli umum') {
+          const existingWalkin = db.prepare("SELECT id FROM patients WHERE medical_record_number = 'UMUM'").get();
+          if (existingWalkin) {
+            resolvedPatientId = existingWalkin.id;
+          } else {
+            const insertWalkin = db.prepare(`
+              INSERT INTO patients (medical_record_number, name, gender, date_of_birth, phone, allergies, insurance_type)
+              VALUES ('UMUM', 'Pembeli Umum', 'L', NULL, NULL, 'Tidak Ada', 'Umum')
+            `).run();
+            resolvedPatientId = insertWalkin.lastInsertRowid;
+          }
+        } else {
+          const pMaxRow = db.prepare('SELECT MAX(id) as maxId FROM patients').get();
+          const pNextNum = (pMaxRow?.maxId || 0) + 1;
+          const rmPrefix = isOtc ? 'APT' : 'RM';
+          let rm = `${rmPrefix}-${year}-${String(pNextNum).padStart(4, '0')}`;
+          const existingRM = db.prepare('SELECT id FROM patients WHERE medical_record_number = ?').get(rm);
+          if (existingRM) {
+            rm = `${rm}-${Math.floor(100 + Math.random() * 900)}`;
+          }
+          const insertP = db.prepare(`
+            INSERT INTO patients (medical_record_number, name, gender, date_of_birth, phone, allergies, insurance_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            rm,
+            effectivePatientName,
+            (patient_gender === 'P' || patient_gender === 'Perempuan') ? 'P' : 'L',
+            patient_date_of_birth || null,
+            patient_phone || null,
+            patient_allergies || 'Tidak Ada',
+            isOtc ? 'Umum' : 'Umum'
+          );
+          resolvedPatientId = insertP.lastInsertRowid;
         }
-        const insertP = db.prepare(`
-          INSERT INTO patients (medical_record_number, name, gender, date_of_birth, phone, allergies, insurance_type)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          rm,
-          effectivePatientName,
-          (patient_gender === 'P' || patient_gender === 'Perempuan') ? 'P' : 'L',
-          patient_date_of_birth || null,
-          patient_phone || null,
-          patient_allergies || 'Tidak Ada',
-          isOtc ? 'Umum (Apotek Bebas)' : 'Umum'
-        );
-        resolvedPatientId = insertP.lastInsertRowid;
       }
 
       const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(resolvedPatientId);
@@ -263,7 +318,8 @@ function createPrescription(req, res) {
       }
 
       const nowIso = new Date().toISOString();
-      const isCitoVal = (req.body.is_cito === true || req.body.is_cito === 1 || req.body.is_cito === '1') ? 1 : 0;
+      // Antrean berjalan kronologis; label CITO dinonaktifkan
+      const isCitoVal = 0;
       const insertRx = db.prepare(`
         INSERT INTO prescriptions (prescription_code, patient_id, doctor_id, status, is_cito, notes, prescription_type, created_at)
         VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)
@@ -277,8 +333,7 @@ function createPrescription(req, res) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
-      for (const item of items) {
-        const qtyBaseUnit = convertToBaseUnit(item.medicine_id, item.unit_selected, item.quantity_input);
+      for (const { item, qtyBaseUnit } of preparedItems) {
         insertItem.run(
           rxId,
           item.medicine_id,
@@ -286,8 +341,8 @@ function createPrescription(req, res) {
           item.quantity_input,
           qtyBaseUnit,
           item.dosage_instruction,
-          item.is_racikan ? 1 : 0,
-          item.racikan_name || null,
+          0,
+          null,
           item.notes || null
         );
       }
@@ -299,11 +354,13 @@ function createPrescription(req, res) {
 
     // Direct dispensing support for immediate OTC sales
     let dispensedResult = null;
+    let directDispenseError = null;
     if (isOtc && direct_dispense && userRole === 'apoteker') {
       try {
         dispensedResult = dispensePrescriptionFEFO(newRxId, creator_id);
       } catch (dispenseErr) {
-        warnings.push(`Peringatan Penyerahan Otomatis: Resep tercatat namun penyerahan langsung tertunda (${dispenseErr.message}). Selesaikan melalui antrean farmasi.`);
+        directDispenseError = dispenseErr.message || 'Stok tidak mencukupi untuk penyerahan langsung';
+        warnings.push(`Peringatan Penyerahan Otomatis: Resep tercatat namun penyerahan langsung tertunda (${directDispenseError}). Selesaikan melalui antrean farmasi.`);
       }
     }
 
@@ -331,8 +388,10 @@ function createPrescription(req, res) {
 
     res.status(201).json({
       success: true,
-      message: dispensedResult 
-        ? 'Penjualan obat apotek berhasil diselesaikan dan stok langsung terpotong (FEFO)' 
+      message: dispensedResult
+        ? 'Penjualan obat apotek berhasil diselesaikan dan stok langsung terpotong (FEFO)'
+        : directDispenseError
+        ? `Transaksi tercatat di antrean namun penyerahan langsung gagal: ${directDispenseError}`
         : (isOtc ? 'Resep apotek berhasil dibuat dan masuk antrean farmasi' : 'E-Resep berhasil dikirim ke Farmasi secara real-time'),
       warnings,
       data: createdRx,
@@ -340,7 +399,7 @@ function createPrescription(req, res) {
     });
   } catch (error) {
     console.error('createPrescription error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat menyimpan resep.' });
   }
 }
 
@@ -424,6 +483,7 @@ function updatePrescriptionStatus(req, res) {
         id: Number(id), 
         status: 'cancelled',
         cancelled_by_name: req.user.name,
+        cancelled_at: nowIso,
         cancellation_reason: reason.trim()
       });
 
@@ -483,8 +543,9 @@ function getEtiketData(req, res) {
   try {
     const { id } = req.params;
     const prescription = db.prepare(`
-      SELECT p.prescription_code, p.created_at, pt.name as patient_name, pt.medical_record_number,
-             pt.date_of_birth, u.name as doctor_name
+      SELECT p.prescription_code, p.prescription_type, p.notes as prescription_notes, p.created_at,
+             pt.name as patient_name, pt.medical_record_number, pt.date_of_birth, pt.gender,
+             u.name as doctor_name, u.role as doctor_role, u.sip_number as doctor_sip
       FROM prescriptions p
       JOIN patients pt ON p.patient_id = pt.id
       JOIN users u ON p.doctor_id = u.id
@@ -494,6 +555,12 @@ function getEtiketData(req, res) {
     if (!prescription) {
       return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
     }
+
+    const isOtc =
+      prescription.prescription_type === 'otc' ||
+      prescription.doctor_role === 'apoteker' ||
+      prescription.prescription_code?.startsWith('APT-') ||
+      prescription.medical_record_number === 'UMUM';
 
     const items = db.prepare(`
       SELECT pi.id as item_id, pi.medicine_id, pi.unit_selected, pi.quantity_input, pi.dosage_instruction, pi.notes,
@@ -511,9 +578,11 @@ function getEtiketData(req, res) {
     const allDispensedBatches = itemIds.length > 0
       ? db.prepare(`
           SELECT pib.prescription_item_id, pib.batch_id, pib.dispensed_qty AS quantity_dispensed_base,
-                 mb.batch_number, mb.expired_date, mb.rack_location
+                 mb.batch_number, mb.expired_date, mb.rack_location,
+                 u.name AS pharmacist_name, u.sip_number AS pharmacist_sip
           FROM prescription_item_batches pib
           JOIN medicine_batches mb ON mb.id = pib.batch_id
+          LEFT JOIN users u ON u.id = pib.pharmacist_id
           WHERE pib.prescription_item_id IN (${placeholders})
         `).all(...itemIds)
       : [];
@@ -524,49 +593,107 @@ function getEtiketData(req, res) {
       batchesByItemId[b.prescription_item_id].push(b);
     });
 
+    const currentPharmacistRow =
+      req.user?.role === 'apoteker' && req.user?.id
+        ? db.prepare('SELECT name, sip_number FROM users WHERE id = ?').get(req.user.id)
+        : null;
+
+    const fallbackPharmacistRow = db.prepare(`
+      SELECT name, sip_number FROM users WHERE role = 'apoteker' AND is_active = 1 ORDER BY id ASC LIMIT 1
+    `).get();
+
+    // Batch-load nearest active non-expired batch for any undispensed medicines (eliminates N+1)
+    const missingMedIds = [
+      ...new Set(
+        items
+          .filter((it) => !(batchesByItemId[it.item_id]?.length > 0))
+          .map((it) => it.medicine_id)
+      )
+    ];
+    const fallbackBatchesByMedId = {};
+    if (missingMedIds.length > 0) {
+      const medPlaceholders = missingMedIds.map(() => '?').join(',');
+      const nearestRows = db.prepare(`
+        WITH RankedBatches AS (
+          SELECT medicine_id, batch_number, expired_date,
+                 ROW_NUMBER() OVER (PARTITION BY medicine_id ORDER BY date(expired_date) ASC, id ASC) AS rn
+          FROM medicine_batches
+          WHERE medicine_id IN (${medPlaceholders})
+            AND stock_qty > 0
+            AND date(expired_date) >= date('now', '+7 hours')
+        )
+        SELECT medicine_id, batch_number, expired_date
+        FROM RankedBatches
+        WHERE rn = 1
+      `).all(...missingMedIds);
+      nearestRows.forEach((row) => {
+        fallbackBatchesByMedId[row.medicine_id] = row;
+      });
+    }
+
     const etiketItems = items.map(item => {
       // Prioritize actual dispensed batch from BPOM audit table (from pre-fetched map)
       const dispensedBatches = batchesByItemId[item.item_id] || [];
       let batchInfo = dispensedBatches.length > 0 ? dispensedBatches[0] : null;
+      const dispensedPharmacistName = batchInfo?.pharmacist_name || null;
+      const dispensedPharmacistSip = batchInfo?.pharmacist_sip || null;
 
-      // Fallback to nearest active non-expired batch if not yet dispensed
+      // Fallback to nearest active non-expired batch (pre-fetched in batch)
       if (!batchInfo) {
-        batchInfo = db.prepare(`
-          SELECT batch_number, expired_date 
-          FROM medicine_batches 
-          WHERE medicine_id = ? AND stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
-          ORDER BY date(expired_date) ASC, id ASC LIMIT 1
-        `).get(item.medicine_id);
+        batchInfo = fallbackBatchesByMedId[item.medicine_id] || null;
       }
 
       const isExternal = ['salep', 'tetes', 'cair_luar'].includes(item.category?.toLowerCase());
+      const resolvedPharmacistSign =
+        dispensedPharmacistName ||
+        currentPharmacistRow?.name ||
+        (req.user?.role === 'apoteker' && req.user?.name ? req.user.name : null) ||
+        fallbackPharmacistRow?.name ||
+        'Apoteker Penanggung Jawab';
+      const resolvedPharmacistSip = dispensedPharmacistName
+        ? dispensedPharmacistSip
+        : currentPharmacistRow
+        ? (currentPharmacistRow.sip_number || null)
+        : (fallbackPharmacistRow?.sip_number || null);
+
+      const defaultNote = isExternal
+        ? 'OBAT LUAR — TIDAK BOLEH DITELAN'
+        : isOtc
+        ? 'Gunakan sesuai aturan pakai.'
+        : 'Gunakan sesuai petunjuk dokter.';
 
       return {
-        clinicName: 'KLINIK ELMEDIKA',
-        clinicAddress: 'Jl. Pemuda No. 45, Telp: (0727) 321889',
+        itemId: item.item_id,
+        clinicName: 'KLINIK EL MEDIKA',
+        clinicAddress: 'Jl. H. Komarudin, Rajabasa Raya, Bandar Lampung · Telp: 0857-8332-3019',
         prescriptionCode: prescription.prescription_code,
+        prescriptionType: isOtc ? 'otc' : 'standard',
+        isOtc,
         date: prescription.created_at,
-        patientName: prescription.patient_name,
-        medicalRecordNumber: prescription.medical_record_number,
+        patientName: isOtc ? 'Pembeli Umum' : prescription.patient_name,
+        medicalRecordNumber: isOtc ? '-' : prescription.medical_record_number,
+        patientGender: isOtc ? null : prescription.gender,
+        patientDateOfBirth: isOtc ? null : prescription.date_of_birth,
+        doctorName: prescription.doctor_name,
+        doctorRole: prescription.doctor_role,
         medicineName: item.medicine_name,
         quantity: `${item.quantity_input} ${item.unit_selected}`,
         dosageInstruction: item.dosage_instruction,
         batchNumber: batchInfo ? batchInfo.batch_number : '-',
         expiredDate: batchInfo ? batchInfo.expired_date : '-',
-        pharmacistSign: 'Apoteker',
+        pharmacistSign: resolvedPharmacistSign,
+        pharmacistSip: resolvedPharmacistSip,
         category: item.category || 'padat',
         isExternal: isExternal,
         etiketType: isExternal ? 'blue' : 'white',
-        isRacikan: Boolean(item.is_racikan),
-        racikanName: item.racikan_name || null,
-        notes: item.notes || (isExternal ? 'OBAT LUAR - TIDAK BOLEH DITELAN' : 'Gunakan sesuai petunjuk dokter.')
+        notes: item.notes || defaultNote
       };
     });
 
     res.json({ success: true, data: etiketItems });
   } catch (error) {
     console.error('getEtiketData error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat data struk obat.' });
   }
 }
 
