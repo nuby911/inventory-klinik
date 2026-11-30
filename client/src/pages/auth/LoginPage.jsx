@@ -1,52 +1,17 @@
 import React, { useState } from 'react';
-import {
-  Eye,
-  EyeOff,
-  HelpCircle,
-  Stethoscope,
-  Pill,
-  Warehouse
-} from 'lucide-react';
+import { Eye, EyeOff, HelpCircle } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { BRAND } from '../../utils/brandConfig';
 import FeedbackBanner from '../../components/ui/FeedbackBanner';
 import Modal from '../../components/ui/Modal';
 
-const IS_DEMO_MODE = import.meta.env.DEV;
-
-const ROLES = [
-  { id: 'dokter', label: 'Dokter', icon: Stethoscope },
-  { id: 'apoteker', label: 'Apoteker', icon: Pill },
-  { id: 'admin', label: 'Logistik', icon: Warehouse }
-];
-
-// Dev-only autofill credentials; dead-code eliminated in production builds
-const DEV_DEMO_CREDENTIALS = import.meta.env.DEV
-  ? {
-      dokter: { email: 'andrianus@almedika.com', password: 'password123' },
-      apoteker: { email: 'apoteker@almedika.com', password: 'password123' },
-      admin: { email: 'admin@almedika.com', password: 'password123' }
-    }
-  : null;
-
 export default function LoginPage() {
   const { login, loading, error, setError } = useAuth();
-  const [selectedRole, setSelectedRole] = useState('dokter');
-  const [email, setEmail] = useState(() => DEV_DEMO_CREDENTIALS?.dokter?.email || '');
-  const [password, setPassword] = useState(() => DEV_DEMO_CREDENTIALS?.dokter?.password || '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState(null);
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
-
-  const handleRoleSelect = (roleObj) => {
-    setSelectedRole(roleObj.id);
-    if (DEV_DEMO_CREDENTIALS?.[roleObj.id]) {
-      setEmail(DEV_DEMO_CREDENTIALS[roleObj.id].email);
-      setPassword(DEV_DEMO_CREDENTIALS[roleObj.id].password);
-    }
-    setLocalError(null);
-    if (setError) setError(null);
-  };
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
@@ -54,14 +19,13 @@ export default function LoginPage() {
     if (setError) setError(null);
 
     try {
-      await login({
-        email,
-        password,
-        role: selectedRole
-      });
-      window.history.replaceState(null, '', `/${selectedRole}/dashboard`);
+      const result = await login({ email, password });
+      const userRole = result?.user?.role;
+      if (userRole) {
+        window.history.replaceState(null, '', `/${userRole}/dashboard`);
+      }
     } catch (err) {
-      setLocalError(err.message || 'Kredensial tidak sesuai atau peran akun tidak cocok.');
+      setLocalError(err.message || 'Email atau kata sandi tidak valid.');
     }
   };
 
@@ -156,53 +120,14 @@ export default function LoginPage() {
               <span className="text-sm font-bold text-[#0f3d6b]">
                 {BRAND.name}
               </span>
-              {IS_DEMO_MODE && (
-                <span className="ml-auto px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold">
-                  Mode Demo (Dev)
-                </span>
-              )}
             </div>
 
             <h1 className="text-2xl sm:text-[26px] font-extrabold text-[#0f3d6b] tracking-tight leading-tight">
               Masuk ke Sistem Klinik
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Pilih portal tugas dan masukkan kredensial akun Anda.
+              Masukkan alamat email dan kata sandi akun Anda.
             </p>
-          </div>
-
-          {/* Portal Role Selector */}
-          <div className="mb-5">
-            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Portal Akses
-            </span>
-            <div
-              role="radiogroup"
-              aria-label="Pilih peran portal akses"
-              className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 select-none"
-            >
-              {ROLES.map((r) => {
-                const isSelected = selectedRole === r.id;
-                const RoleIcon = r.icon;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => handleRoleSelect(r)}
-                    className={`min-h-[38px] py-2 px-2 rounded-lg text-sm font-semibold transition-[background-color,color] duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#155ea3] text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-200/70'
-                    }`}
-                  >
-                    <RoleIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{r.label}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Error Notification (Full text, never truncated) */}
@@ -322,12 +247,6 @@ export default function LoginPage() {
             Pendaftaran akun staf baru dan pemulihan kata sandi dikelola terpusat oleh{' '}
             <strong className="text-slate-900">Administrator IT {BRAND.name} &amp; {BRAND.subBrand}</strong>.
           </p>
-          {import.meta.env.DEV && (
-            <div className="p-3 bg-[#e8f2fc] border border-[#b7d6f4] rounded-lg text-[#0f3d6b] text-xs space-y-1">
-              <div className="font-bold">Info Mode Pengembangan (DEV):</div>
-              <div className="font-mono">Gunakan akun seed lokal pengembangan.</div>
-            </div>
-          )}
         </div>
       </Modal>
     </main>
