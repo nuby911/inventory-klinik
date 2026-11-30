@@ -82,7 +82,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
       { id: 'restock_batches', label: 'Penerimaan Batch (Restock)', desc: 'Penerimaan stok batch obat masuk' },
       { id: 'logistics_overview', label: 'Tata Letak Rak', desc: 'Posisi rak penyimpanan fisik' },
       { id: 'user_management', label: 'Kelola Staf & Akun', desc: 'Manajemen akun dokter, apoteker, dan admin' },
-      { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekapitulasi logistik dan peresepan' }
+      { id: 'reports', label: 'Laporan Logistik & Inventori', desc: 'Rekapitulasi stok, penerimaan batch, pengadaan & audit ED' }
     ]
   };
 
@@ -118,6 +118,13 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           desc: 'Pemantauan real-time antrean resep, ketersediaan stok obat, dan kedaluwarsa batch'
         };
       case 'reports':
+        if (currentUser?.role === 'admin') {
+          return {
+            title: 'Laporan Logistik & Inventori',
+            category: 'Menu Utama',
+            desc: 'Rekapitulasi stok obat, penerimaan batch masuk, daftar pengadaan, dan audit kedaluwarsa (FEFO)'
+          };
+        }
         return {
           title: 'Rekap & Laporan Operasional',
           category: 'Menu Utama',
@@ -194,7 +201,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
         return {
           title: 'Dashboard Operasional',
           category: 'Menu Utama',
-          desc: `SIM Farmasi & Rawat Jalan Terpadu ${BRAND.name}`
+          desc: `SIM Farmasi & Klinik Terpadu ${BRAND.name}`
         };
     }
   };

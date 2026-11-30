@@ -18,7 +18,7 @@ const ROLES = [
   {
     id: 'dokter',
     label: 'Dokter',
-    roleTitle: 'Pemeriksa Rawat Jalan',
+    roleTitle: 'Dokter Pemeriksa',
     icon: Stethoscope
   },
   {

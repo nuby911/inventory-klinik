@@ -682,5 +682,64 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
       });
       assert.strictEqual(staleApiRes.status, 401);
     });
+
+    it('should serve dedicated Logistics Report strictly to Admin (403 for Dokter/Apoteker) with zero patient PHI', async () => {
+      // Non-admin roles must be rejected
+      const docRes = await fetch(`${serverInfo.url}/api/reports/logistics?period=all`, {
+        headers: { 'x-user-role': 'dokter', 'x-user-id': '1' }
+      });
+      assert.strictEqual(docRes.status, 403);
+
+      const pharmRes = await fetch(`${serverInfo.url}/api/reports/logistics?period=all`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(pharmRes.status, 403);
+
+      // Add a restock batch and dispense a prescription so movement & receivedBatches are populated
+      const batchRes = await fetch(`${serverInfo.url}/api/batches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({
+          medicine_id: 1,
+          batch_number: 'BATCH-LOG-TEST',
+          expired_date: '2028-05-01',
+          unit_selected: 'Butir',
+          quantity_input: 25,
+          distributor: 'PT Kimia Farma'
+        })
+      });
+      assert.strictEqual(batchRes.status, 201);
+
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 10, dosage_instruction: '3x1' }]
+        })
+      });
+      const rxId = (await rxRes.json()).data.id;
+      await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/dispense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+
+      const logRes = await fetch(`${serverInfo.url}/api/reports/logistics?period=all`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(logRes.status, 200);
+      const body = await logRes.json();
+      assert.strictEqual(body.success, true);
+      assert.ok(body.data.metrics.totalMedicines >= 3);
+      assert.ok(body.data.metrics.dispensedUnitsTotal >= 10);
+      assert.ok(body.data.receivedBatches.some((b) => b.batch_number === 'BATCH-LOG-TEST'));
+      assert.ok(Array.isArray(body.data.reorderList));
+      assert.ok(Array.isArray(body.data.expiryAudit));
+      assert.ok(Array.isArray(body.data.inventoryMovement));
+      // Ensure zero patient PHI leaked in logistics payload
+      const jsonStr = JSON.stringify(body.data);
+      assert.strictEqual(jsonStr.includes('patient_name'), false);
+      assert.strictEqual(jsonStr.includes('medical_record_number'), false);
+    });
   });
 });

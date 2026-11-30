@@ -135,7 +135,7 @@ export default function OfficialReportPrintSheet({
                 Unit Pelayanan
               </td>
               <td className="border border-neutral-400 px-2.5 py-1.5 w-[32%]">
-                Instalasi Farmasi &amp; Rawat Jalan
+                Instalasi Farmasi &amp; Pelayanan Medis
               </td>
               <td className="border border-neutral-400 bg-neutral-100 font-semibold px-2.5 py-1.5 w-[18%]">
                 Tanggal Cetak

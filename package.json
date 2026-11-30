@@ -1,7 +1,7 @@
 {
   "name": "klinik_almedika",
   "version": "1.1.0",
-  "description": "Klinik Almedika SIM Farmasi & Rawat Jalan Terpadu (FEFO & E-Resep)",
+  "description": "Klinik El Medika SIM Farmasi & Klinik Terpadu (FEFO & E-Resep)",
   "scripts": {
     "start": "node server/src/server.js",
     "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,teal\" \"npm run server\" \"npm run client\"",

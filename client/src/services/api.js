@@ -111,6 +111,10 @@ export const api = {
     const query = new URLSearchParams(params).toString();
     return request(`/reports/recap${query ? `?${query}` : ''}`);
   },
+  getLogisticsReport: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/reports/logistics${query ? `?${query}` : ''}`);
+  },
 
   // Patients & Auth
   getPatients: (params = {}) => {

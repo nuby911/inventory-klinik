@@ -1,4 +1,4 @@
-# Klinik Almedika - SIM Farmasi & Rawat Jalan Terpadu
+# Klinik El Medika - SIM Farmasi & Klinik Terpadu
 
 Sistem Informasi Manajemen (SIM) Klinik internal (*back-office*) terpadu untuk pengelolaan inventori obat, penulisan E-Resep oleh Dokter, serta penyiapan obat oleh Apoteker secara real-time dengan metode FEFO (*First Expired, First Out*).
 

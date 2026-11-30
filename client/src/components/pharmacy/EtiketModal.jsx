@@ -98,7 +98,7 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
             {BRAND.streetAddress}
           </div>
           <div className={`text-slate-700 ${subText}`}>
-            Telp: {BRAND.phone} · {BRAND.sia.split('·')[0].trim()}
+            Telp: {BRAND.phone} · {BRAND.sia}
           </div>
         </div>
 
@@ -275,7 +275,7 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
                   {item.clinicName || BRAND.upper}
                 </div>
                 <div className={`text-slate-700 ${subText}`}>
-                  Instalasi Farmasi · {BRAND.sia.split('·')[0].trim()}
+                  Instalasi Farmasi · {BRAND.sia}
                 </div>
                 <div className="mt-1.5">
                   <span

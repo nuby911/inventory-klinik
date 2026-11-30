@@ -6,11 +6,10 @@ export const BRAND = {
   upper: 'KLINIK EL MEDIKA',
   subBrand: 'Rumah Sunat Elnara',
   tagline: 'Praktek Dokter & Sunat',
-  printTagline: 'Praktek Dokter & Rumah Sunat Modern — SIM Farmasi & Rawat Jalan Terpadu',
   streetAddress: 'Jl. H. Komarudin, Rajabasa Raya, Bandar Lampung',
   phone: '0857-8332-3019',
   address: 'Jl. H. Komarudin, Rajabasa Raya, Bandar Lampung · Telp: 0857-8332-3019',
-  sia: 'SIA: 445/028/SIP-A/2026 · APOTEK RAWAT JALAN',
+  sia: 'SIA: 445/028/SIP-A/2026',
   doctors: ['dr. Andrianus Mooy', 'dr. Puty Annisa Prilina'],
   csvPrefix: 'Rekap_Laporan_Klinik_El_Medika',
 };

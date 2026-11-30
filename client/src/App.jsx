@@ -29,6 +29,7 @@ const DoctorPortal = lazy(() => import('./pages/doctor/DoctorPortal'));
 const PharmacyPortal = lazy(() => import('./pages/pharmacy/PharmacyPortal'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
 const ReportRecapView = lazy(() => import('./components/common/ReportRecapView'));
+const LogisticsReportView = lazy(() => import('./components/common/LogisticsReportView'));
 
 function PortalFallback() {
   return (
@@ -277,7 +278,7 @@ function MainApp() {
           <ErrorBoundary>
             <Suspense fallback={<PortalFallback />}>
               {activeSubTab === 'reports' ? (
-                <ReportRecapView />
+                currentUser?.role === 'admin' ? <LogisticsReportView /> : <ReportRecapView />
               ) : activeSubTab === 'dashboard' || !ROUTE_RULES[currentUser?.role]?.subtabs.includes(activeSubTab) ? (
                 <DashboardAnalytics setActiveSubTab={handleTabChange} />
               ) : (

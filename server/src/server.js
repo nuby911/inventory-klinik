@@ -122,7 +122,7 @@ app.set('io', io);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'OK',
-    service: 'Klinik El Medika SIM Farmasi & Rawat Jalan Backend',
+    service: 'Klinik El Medika SIM Farmasi & Klinik Backend',
     timestamp: new Date().toISOString()
   });
 });
