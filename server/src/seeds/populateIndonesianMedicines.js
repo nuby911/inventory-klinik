@@ -778,7 +778,11 @@ const INDONESIAN_MEDICINES = [
 ];
 
 function populateIndonesianMedicines() {
-  console.log(`Menginjeksikan ${INDONESIAN_MEDICINES.length} obat populer & esensial Indonesia ke database Klinik Almedika...`);
+  // Fast idempotency check: skip re-running ~180 seed statements on every dev reload once populated
+  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM medicines').get().cnt;
+  if (existingCount >= INDONESIAN_MEDICINES.length) return;
+
+  console.log(`Menginjeksikan ${INDONESIAN_MEDICINES.length} obat populer & esensial Indonesia ke database Klinik El Medika...`);
 
   const insertMed = db.prepare(`
     INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode)

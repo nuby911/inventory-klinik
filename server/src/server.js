@@ -7,17 +7,18 @@ const fs = require('fs');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const helmet = require('helmet');
-const jwt = require('jsonwebtoken');
 const db = require('./config/database');
 const apiRoutes = require('./routes/api');
 const seedDatabase = require('./seeds/initialData');
 const populateIndonesianMedicines = require('./seeds/populateIndonesianMedicines');
-const { JWT_SECRET } = require('./middlewares/authMiddleware');
+const { verifyActiveSessionToken } = require('./middlewares/authMiddleware');
+const { CLINIC } = require('./utils/clinicHelpers');
 
 const app = express();
-if (process.env.TRUST_PROXY) {
-  const hops = Number(process.env.TRUST_PROXY);
-  app.set('trust proxy', Number.isFinite(hops) ? hops : 1);
+const rawTrustProxy = String(process.env.TRUST_PROXY || '').trim().toLowerCase();
+if (rawTrustProxy && rawTrustProxy !== 'false' && rawTrustProxy !== '0') {
+  const hops = Number(rawTrustProxy);
+  app.set('trust proxy', Number.isInteger(hops) && hops > 0 ? hops : rawTrustProxy === 'true' ? 1 : rawTrustProxy);
 }
 const server = http.createServer(app);
 
@@ -38,12 +39,13 @@ app.use(helmet({
 }));
 app.disable('x-powered-by');
 
-// Calibrated CORS Policy
-const allowedOrigins = process.env.ALLOWED_ORIGINS 
-  ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()) 
-  : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5000'];
-
+// Calibrated CORS Policy (production defaults to same-origin only unless ALLOWED_ORIGINS is explicitly configured)
 const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+  : isDev
+  ? ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5000']
+  : [];
 
 function isOriginAllowed(origin) {
   if (!origin) return true;
@@ -73,7 +75,7 @@ const corsOptions = {
     if (isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    const corsErr = new Error('Akses ditolak oleh kebijakan CORS Klinik El Medika.');
+    const corsErr = new Error(`Akses ditolak oleh kebijakan CORS ${CLINIC.name}.`);
     corsErr.status = 403;
     return callback(corsErr);
   },
@@ -92,23 +94,19 @@ io.use((socket, next) => {
     return next(new Error('Autentikasi WebSocket gagal: token JWT diperlukan.'));
   }
   try {
-    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-    // Security Hardening: verify active status & token_version in database to prevent zombie sessions
-    const user = db
-      .prepare('SELECT id, role, is_active, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?')
-      .get(decoded.id);
-    if (!user || user.is_active === 0) {
-      return next(new Error('Autentikasi WebSocket ditolak: Akun pengguna tidak aktif atau dinonaktifkan.'));
-    }
-    if (decoded.tv !== undefined && Number(decoded.tv) !== Number(user.token_version)) {
-      return next(new Error('Autentikasi WebSocket ditolak: Sesi telah berakhir karena perubahan akun.'));
-    }
+    const user = verifyActiveSessionToken(token);
     socket.user = { id: user.id, role: user.role };
     socket.join(`user:${user.id}`);
     socket.join(`role:${user.role}`);
     next();
   } catch (err) {
-    next(new Error('Autentikasi WebSocket gagal: token tidak valid atau kedaluwarsa.'));
+    const msg =
+      err.status === 403
+        ? 'Autentikasi WebSocket ditolak: Akun pengguna tidak aktif atau dinonaktifkan.'
+        : err.status === 401
+        ? 'Autentikasi WebSocket ditolak: Sesi telah berakhir karena perubahan akun.'
+        : 'Autentikasi WebSocket gagal: token tidak valid atau kedaluwarsa.';
+    next(new Error(msg));
   }
 });
 
@@ -122,7 +120,7 @@ app.set('io', io);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'OK',
-    service: 'Klinik El Medika SIM Farmasi & Klinik Backend',
+    service: `${CLINIC.name} SIM Farmasi & Klinik Backend`,
     timestamp: new Date().toISOString()
   });
 });
@@ -130,21 +128,33 @@ app.get('/api/health', (req, res) => {
 // API Routes
 app.use('/api', apiRoutes);
 
-// Serve static client build if present (Unified Production Mode)
-const distPath = path.join(__dirname, '../../client/dist');
+// Serve static client build if present (Unified Production / LAN Mode)
+// ponytail: no compression npm dep added; put Nginx/Caddy in front for Brotli/Gzip if WAN bandwidth matters.
+const distPath = process.env.CLIENT_DIST_PATH || path.join(__dirname, '../../client/dist');
 if (fs.existsSync(distPath)) {
-  app.use(express.static(distPath));
+  app.use(
+    express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    })
+  );
   app.use((req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
       return next();
     }
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(distPath, 'index.html'));
   });
 }
 
 // Global Centralized JSON Error Handler (Anti-leakage)
 app.use((err, req, res, _next) => {
-  console.error('[Klinik El Medika Server Error]', err);
+  console.error(`[${CLINIC.name} Server Error]`, err);
   const status = err.status || err.statusCode || 500;
   const isClientError = status >= 400 && status < 500;
   res.status(status).json({
@@ -157,15 +167,19 @@ app.use((err, req, res, _next) => {
 
 // Socket.io Real-Time Handler
 io.on('connection', (socket) => {
-  console.log(`[Socket.io] Client connected: ${socket.id} (Role: ${socket.user?.role || 'Guest'})`);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`[Socket.io] Client connected: ${socket.id} (Role: ${socket.user?.role || 'Guest'})`);
+  }
 
   socket.on('disconnect', () => {
-    console.log(`[Socket.io] Client disconnected: ${socket.id}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[Socket.io] Client disconnected: ${socket.id}`);
+    }
   });
 });
 
 if (require.main === module) {
-  // Seed demo data only outside production unless explicitly opted in via SEED_DEMO_DATA=true
+  // Seed demo data only outside production or when explicitly opted in via SEED_DEMO_DATA=true
   if (process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_DATA === 'true') {
     try {
       seedDatabase();
@@ -178,11 +192,25 @@ if (require.main === module) {
   const PORT = process.env.PORT || 5000;
   server.listen(PORT, () => {
     console.log(`====================================================`);
-    console.log(`  Klinik El Medika Backend Running on Port ${PORT}`);
+    console.log(`  ${CLINIC.name} Backend Running on Port ${PORT}`);
     console.log(`  REST API:   http://localhost:${PORT}/api`);
     console.log(`  Socket.io:  ws://localhost:${PORT}`);
     console.log(`====================================================`);
   });
+
+  // Graceful shutdown: checkpoint WAL & run PRAGMA optimize so .db-wal doesn't bloat across restarts
+  const shutdown = () => {
+    server.close(() => {
+      try {
+        db.pragma('optimize');
+        db.close();
+      } finally {
+        process.exit(0);
+      }
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 module.exports = { app, server, io };

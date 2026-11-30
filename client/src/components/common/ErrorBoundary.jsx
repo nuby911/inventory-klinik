@@ -4,7 +4,7 @@ import { AlertOctagon, RotateCcw, Home } from 'lucide-react';
 export class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
+    this.state = { hasError: false, error: null };
   }
 
   static getDerivedStateFromError(error) {
@@ -13,11 +13,10 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
-    this.setState({ errorInfo });
   }
 
   handleReset = () => {
-    this.setState({ hasError: false, error: null, errorInfo: null });
+    this.setState({ hasError: false, error: null });
     if (this.props.onReset) {
       this.props.onReset();
     }
@@ -34,21 +33,21 @@ export class ErrorBoundary extends React.Component {
       }
 
       return (
-        <div className="min-h-[400px] flex items-center justify-center p-6 bg-slate-50/60 dark:bg-slate-900/40">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-800 rounded-2xl border border-rose-200 dark:border-rose-900/50 shadow-xl p-6 text-center">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400 mb-4 shadow-sm">
-              <AlertOctagon className="w-7 h-7" />
+        <div className="min-h-[400px] flex items-center justify-center p-6 bg-slate-50/60">
+          <div className="w-full max-w-lg bg-white rounded-2xl border border-rose-200 shadow-lg p-6 text-center">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 mb-4">
+              <AlertOctagon className="w-7 h-7" aria-hidden="true" />
             </div>
 
-            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1">
+            <h3 className="text-lg font-bold text-slate-900 mb-1">
               Terjadi Kendala Teknis pada Tampilan
             </h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
+            <p className="text-sm text-slate-600 mb-5 leading-relaxed">
               Komponen aplikasi mengalami kesalahan yang tidak terduga. Data Anda di server tetap aman dan tidak terpengaruh.
             </p>
 
             {import.meta.env.DEV && this.state.error && (
-              <div className="mb-5 text-left bg-slate-100 dark:bg-slate-900/80 rounded-xl p-3 border border-slate-200 dark:border-slate-800 text-xs font-mono text-rose-600 dark:text-rose-400 overflow-x-auto max-h-32">
+              <div className="mb-5 text-left bg-slate-100 rounded-xl p-3 border border-slate-200 text-xs font-mono text-rose-700 overflow-x-auto max-h-32">
                 {this.state.error.toString()}
               </div>
             )}
@@ -57,17 +56,17 @@ export class ErrorBoundary extends React.Component {
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl transition"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 Coba Lagi
               </button>
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#155ea3] hover:bg-[#0f3d6b] rounded-xl shadow-xs transition cursor-pointer"
               >
-                <Home className="w-4 h-4" />
+                <Home className="w-4 h-4" aria-hidden="true" />
                 Muat Ulang Halaman
               </button>
             </div>

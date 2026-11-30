@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Users,
   UserPlus,
@@ -15,6 +15,8 @@ import {
 import { api } from '../../../services/api';
 import { useAuth } from '../../../context/useAuth';
 import { formatDateID } from '../../../utils/dateUtils';
+import { getInitials } from '../../../utils/brandConfig';
+import KpiCard from '../../../components/ui/KpiCard';
 import UserModal from './UserModal';
 import Modal from '../../../components/ui/Modal';
 import FeedbackBanner from '../../../components/ui/FeedbackBanner';
@@ -36,6 +38,13 @@ export default function UserManagementTab() {
 
   const [confirmToggle, setConfirmToggle] = useState(null);
   const [toggleLoading, setToggleLoading] = useState(false);
+  const feedbackTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   const loadUsersData = useCallback(async () => {
     const res = await api.getUsers();
@@ -77,12 +86,17 @@ export default function UserManagementTab() {
   }, [loadUsersData]);
 
   const stats = useMemo(() => {
-    const total = users.length;
-    const dokter = users.filter((u) => u.role === 'dokter').length;
-    const apoteker = users.filter((u) => u.role === 'apoteker').length;
-    const admin = users.filter((u) => u.role === 'admin').length;
-    const active = users.filter((u) => u.is_active !== 0).length;
-    return { total, dokter, apoteker, admin, active };
+    let dokter = 0;
+    let apoteker = 0;
+    let admin = 0;
+    let active = 0;
+    for (const u of users) {
+      if (u.role === 'dokter') dokter++;
+      else if (u.role === 'apoteker') apoteker++;
+      else if (u.role === 'admin') admin++;
+      if (u.is_active !== 0) active++;
+    }
+    return { total: users.length, dokter, apoteker, admin, active };
   }, [users]);
 
   const filteredUsers = useMemo(() => {
@@ -125,7 +139,8 @@ export default function UserManagementTab() {
       });
       setConfirmToggle(null);
       handleRefreshUsers();
-      setTimeout(() => setFeedback(null), 5000);
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = setTimeout(() => setFeedback(null), 5000);
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -165,16 +180,6 @@ export default function UserManagementTab() {
     }
   };
 
-  const getInitials = (name) => {
-    if (!name) return 'U';
-    const parts = name
-      .replace(/^(dr\.|apt\.|sp\.[a-z]+)/gi, '')
-      .trim()
-      .split(/\s+/);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return parts[0].slice(0, 2).toUpperCase();
-  };
-
   return (
     <div className="space-y-5">
       <FeedbackBanner
@@ -190,59 +195,30 @@ export default function UserManagementTab() {
 
       {/* Overview Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Staf</div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {stats.total}
-            </div>
-            <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
-              {stats.active} aktif bertugas
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Dokter</div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {stats.dokter}
-            </div>
-            <div className="text-xs text-slate-600 mt-0.5">SIP Rekam Medis</div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-            <FileBadge className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Apoteker</div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {stats.apoteker}
-            </div>
-            <div className="text-xs text-slate-600 mt-0.5">Dispensing &amp; Struk</div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Admin Logistik</div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {stats.admin}
-            </div>
-            <div className="text-xs text-slate-600 mt-0.5">Kelola Stok &amp; Akun</div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-            <ShieldAlert className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
+        <KpiCard
+          label="Total Staf"
+          value={stats.total}
+          subtext={`${stats.active} aktif bertugas`}
+          icon={Users}
+        />
+        <KpiCard
+          label="Dokter"
+          value={stats.dokter}
+          subtext="SIP Rekam Medis"
+          icon={FileBadge}
+        />
+        <KpiCard
+          label="Apoteker"
+          value={stats.apoteker}
+          subtext="Dispensing & Struk"
+          icon={ShieldCheck}
+        />
+        <KpiCard
+          label="Admin Logistik"
+          value={stats.admin}
+          subtext="Kelola Stok & Akun"
+          icon={ShieldAlert}
+        />
       </div>
 
       {/* Main Table Card */}

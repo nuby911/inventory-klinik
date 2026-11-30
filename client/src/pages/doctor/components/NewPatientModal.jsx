@@ -5,10 +5,10 @@ import Modal from '../../../components/ui/Modal';
 const INITIAL_FORM = {
   name: '',
   gender: 'L',
-  date_of_birth: '1995-01-01',
+  date_of_birth: '',
   phone: '',
-  blood_type: 'O+',
-  weight_kg: 60,
+  blood_type: '',
+  weight_kg: '',
   insurance_type: 'Umum',
   allergies: 'Tidak Ada'
 };

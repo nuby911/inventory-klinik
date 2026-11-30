@@ -21,11 +21,13 @@ import EtiketModal from '../../components/pharmacy/EtiketModal';
 import CancelPrescriptionModal from '../../components/common/CancelPrescriptionModal';
 import OtcPrescriptionView from '../../components/pharmacy/OtcPrescriptionView';
 import FeedbackBanner from '../../components/ui/FeedbackBanner';
+import KpiCard from '../../components/ui/KpiCard';
 import { PrescriptionStatusBadge } from '../../components/ui/StatusBadge';
 import StockAlertsTab from './components/StockAlertsTab';
 import DispensedHistoryTab from './components/DispensedHistoryTab';
 import { formatTimeWIB, formatDateTimeWIB, timeAgo } from '../../utils/dateUtils';
 import { formatRackLabel, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import { isOtcPrescription } from '../../utils/clinicalUtils';
 
 const EMPTY_CHECKLIST = {
   patient: false,
@@ -42,15 +44,6 @@ const FIVE_RIGHTS = [
   { key: 'time', label: '4. Benar Waktu' },
   { key: 'route', label: '5. Benar Rute' }
 ];
-
-function isOtcRx(rx) {
-  return (
-    rx?.prescription_code?.startsWith('APT-') ||
-    rx?.prescription_type === 'otc' ||
-    rx?.doctor_role === 'apoteker' ||
-    rx?.medical_record_number === 'UMUM'
-  );
-}
 
 export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
   const { socket } = useSocket();
@@ -74,7 +67,11 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [rxToCancel, setRxToCancel] = useState(null);
 
-  const [lowStockMeds, setLowStockMeds] = useState([]);
+  const [medicines, setMedicines] = useState([]);
+  const lowStockMeds = useMemo(
+    () => medicines.filter((m) => m.stockStatus !== 'Aman'),
+    [medicines]
+  );
 
   const selectedRxRef = useRef(selectedRx);
   const detailReqIdRef = useRef(0);
@@ -118,9 +115,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
     ]);
     return {
       prescriptions: Array.isArray(rxRes.data) ? rxRes.data : [],
-      lowStock: (Array.isArray(medsRes.data) ? medsRes.data : []).filter(
-        (m) => m.stockStatus !== 'Aman'
-      )
+      medicines: Array.isArray(medsRes.data) ? medsRes.data : []
     };
   }, []);
 
@@ -130,7 +125,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       .then((result) => {
         if (!active) return;
         setPrescriptions(result.prescriptions);
-        setLowStockMeds(result.lowStock);
+        setMedicines(result.medicines);
         if (result.prescriptions.length > 0 && !selectedRxRef.current) {
           loadRxDetail(result.prescriptions[0].id);
         }
@@ -149,7 +144,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
     try {
       const result = await fetchQueueAndStock();
       setPrescriptions(result.prescriptions);
-      setLowStockMeds(result.lowStock);
+      setMedicines(result.medicines);
     } catch (err) {
       console.error(err);
     } finally {
@@ -159,6 +154,8 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
 
   useEffect(() => {
     if (!socket) return;
+    let active = true;
+    let stockTimer = null;
     const handleNewRx = (newRx) => {
       setPrescriptions((prev) => [newRx, ...prev.filter((p) => p.id !== newRx.id)]);
       if (!selectedRxRef.current) loadRxDetail(newRx.id);
@@ -196,12 +193,15 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       }
     };
     const handleStockUpdated = () => {
-      api
-        .getMedicines()
-        .then((res) => {
-          setLowStockMeds((res.data || []).filter((m) => m.stockStatus !== 'Aman'));
-        })
-        .catch(() => {});
+      clearTimeout(stockTimer);
+      stockTimer = setTimeout(() => {
+        api
+          .getMedicines()
+          .then((res) => {
+            if (active && Array.isArray(res.data)) setMedicines(res.data);
+          })
+          .catch(() => {});
+      }, 300);
     };
 
     socket.on('prescription:new', handleNewRx);
@@ -210,6 +210,8 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
     socket.on('stock:updated', handleStockUpdated);
 
     return () => {
+      active = false;
+      clearTimeout(stockTimer);
       socket.off('prescription:new', handleNewRx);
       socket.off('prescription:status_changed', handleStatusChanged);
       socket.off('prescription:dispensed', handleDispensed);
@@ -267,18 +269,9 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
     }
   };
 
-  const handleOpenEtiket = async () => {
-    if (!selectedRx) return;
-    try {
-      const res = await api.getEtiketData(selectedRx.id);
-      setEtiketData(res.data);
-      setEtiketOpen(true);
-    } catch (err) {
-      setActionError(err.message);
-    }
-  };
-
-  const handleOpenEtiketForRx = async (rx) => {
+  const handleOpenEtiket = useCallback(async (targetRx) => {
+    const rx = targetRx || selectedRxRef.current;
+    if (!rx?.id) return;
     try {
       const res = await api.getEtiketData(rx.id);
       setEtiketData(res.data);
@@ -286,21 +279,29 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
     } catch (err) {
       setActionError('Gagal memuat struk obat: ' + err.message);
     }
-  };
+  }, []);
 
-  const waitingCount = prescriptions.filter((p) => p.status === 'pending').length;
-  const preparingCount = prescriptions.filter((p) => p.status === 'preparing').length;
-  const completedCount = prescriptions.filter((p) => p.status === 'completed').length;
+  const { waitingCount, preparingCount, completedCount, completedPrescriptions } = useMemo(() => {
+    let waiting = 0;
+    let preparing = 0;
+    const completed = [];
+    for (const p of prescriptions) {
+      if (p.status === 'pending') waiting++;
+      else if (p.status === 'preparing') preparing++;
+      else if (p.status === 'completed') completed.push(p);
+    }
+    return {
+      waitingCount: waiting,
+      preparingCount: preparing,
+      completedCount: completed.length,
+      completedPrescriptions: completed
+    };
+  }, [prescriptions]);
 
   const filteredQueue = useMemo(() => {
     if (filterStatus === 'all') return prescriptions;
     return prescriptions.filter((p) => p.status === filterStatus);
   }, [prescriptions, filterStatus]);
-
-  const completedPrescriptions = useMemo(
-    () => prescriptions.filter((p) => p.status === 'completed'),
-    [prescriptions]
-  );
 
   return (
     <div className="space-y-4 font-sans pb-8">
@@ -321,7 +322,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
           {/* Quick OTC Action Banner (Desktop only — mobile has 1-tap Beli Umum in bottom bar) */}
           <div className="hidden lg:flex bg-white rounded-2xl border border-slate-200 p-4 items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#e8f2fc] text-[#155ea3] border border-[#b7d6f4] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shrink-0">
                 <Store className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
@@ -343,63 +344,36 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
             </button>
           </div>
 
-          {/* Quick Counters Strip — Compact single-row 4-col bar on mobile, spacious cards on sm+ */}
+          {/* Quick Counters Strip — Calm neutral KPI strip */}
           <div className="grid grid-cols-4 gap-1.5 sm:gap-3">
-            <div className="bg-white p-2 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-center sm:text-left">
-              <div className="min-w-0">
-                <div className="text-[10px] sm:text-xs font-semibold text-slate-600 uppercase tracking-tight sm:tracking-wider truncate">
-                  <span className="sm:hidden">Tunggu</span>
-                  <span className="hidden sm:inline">Menunggu</span>
-                </div>
-                <div className="text-lg sm:text-2xl font-bold text-amber-800 sm:mt-1 tabular-nums leading-tight">
-                  {waitingCount}
-                </div>
-              </div>
-              <div className="hidden sm:flex w-9 h-9 rounded-xl bg-amber-50 text-amber-700 items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" aria-hidden="true" />
-              </div>
-            </div>
-            <div className="bg-white p-2 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-center sm:text-left">
-              <div className="min-w-0">
-                <div className="text-[10px] sm:text-xs font-semibold text-slate-600 uppercase tracking-tight sm:tracking-wider truncate">
-                  <span className="sm:hidden">Diracik</span>
-                  <span className="hidden sm:inline">Sedang Diracik</span>
-                </div>
-                <div className="text-lg sm:text-2xl font-bold text-[#155ea3] sm:mt-1 tabular-nums leading-tight">
-                  {preparingCount}
-                </div>
-              </div>
-              <div className="hidden sm:flex w-9 h-9 rounded-xl bg-[#e8f2fc] text-[#155ea3] items-center justify-center shrink-0">
-                <FlaskConical className="w-4 h-4" aria-hidden="true" />
-              </div>
-            </div>
-            <div className="bg-white p-2 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-center sm:text-left">
-              <div className="min-w-0">
-                <div className="text-[10px] sm:text-xs font-semibold text-slate-600 uppercase tracking-tight sm:tracking-wider truncate">
-                  Selesai
-                </div>
-                <div className="text-lg sm:text-2xl font-bold text-emerald-700 sm:mt-1 tabular-nums leading-tight">
-                  {completedCount}
-                </div>
-              </div>
-              <div className="hidden sm:flex w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 items-center justify-center shrink-0">
-                <PackageCheck className="w-4 h-4" aria-hidden="true" />
-              </div>
-            </div>
-            <div className="bg-white p-2 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-center sm:text-left">
-              <div className="min-w-0">
-                <div className="text-[10px] sm:text-xs font-semibold text-slate-600 uppercase tracking-tight sm:tracking-wider truncate">
-                  <span className="sm:hidden">Total</span>
-                  <span className="hidden sm:inline">Total Antrean</span>
-                </div>
-                <div className="text-lg sm:text-2xl font-bold text-slate-900 sm:mt-1 tabular-nums leading-tight">
-                  {prescriptions.length}
-                </div>
-              </div>
-              <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-700 items-center justify-center shrink-0">
-                <ClipboardList className="w-4 h-4" aria-hidden="true" />
-              </div>
-            </div>
+            <KpiCard
+              compact
+              label="Menunggu"
+              shortLabel="Tunggu"
+              value={waitingCount}
+              icon={Clock}
+              alertTone={waitingCount > 0 ? 'amber' : null}
+            />
+            <KpiCard
+              compact
+              label="Sedang Diracik"
+              shortLabel="Diracik"
+              value={preparingCount}
+              icon={FlaskConical}
+            />
+            <KpiCard
+              compact
+              label="Selesai"
+              value={completedCount}
+              icon={PackageCheck}
+            />
+            <KpiCard
+              compact
+              label="Total Antrean"
+              shortLabel="Total"
+              value={prescriptions.length}
+              icon={ClipboardList}
+            />
           </div>
 
           {/* Mobile Segmented Switcher (< lg) */}
@@ -507,7 +481,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                 ) : (
                   filteredQueue.map((rx) => {
                     const isSelected = selectedRx?.id === rx.id;
-                    const otc = isOtcRx(rx);
+                    const otc = isOtcPrescription(rx);
                     return (
                       <button
                         key={rx.id}
@@ -591,9 +565,9 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-base text-slate-900">
-                          {isOtcRx(selectedRx) ? 'Pembeli Umum' : selectedRx.patient_name}
+                          {isOtcPrescription(selectedRx) ? 'Pembeli Umum' : selectedRx.patient_name}
                         </h3>
-                        {isOtcRx(selectedRx) ? (
+                        {isOtcPrescription(selectedRx) ? (
                           <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-full">
                             Pembelian Umum
                           </span>
@@ -609,7 +583,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                           {selectedRx.prescription_code}
                         </span>{' '}
                         ·{' '}
-                        {isOtcRx(selectedRx)
+                        {isOtcPrescription(selectedRx)
                           ? formatPharmacistDisplay(selectedRx.doctor_name)
                           : formatDoctorDisplay(selectedRx.doctor_name)}
                       </div>
@@ -664,11 +638,6 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                               <span className="font-semibold text-sm text-slate-900">
                                 {item.medicine_name}
                               </span>
-                              {Boolean(item.is_racikan) && (
-                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-full">
-                                  Racikan: {item.racikan_name || 'Formula Puyer'}
-                                </span>
-                              )}
                             </div>
                             <div className="text-xs text-slate-600 mt-1 tabular-nums">
                               Kebutuhan:{' '}
@@ -700,15 +669,14 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                           </p>
                         </div>
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border tabular-nums ${
-                            allFiveRightsChecked
-                              ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                              : 'bg-amber-50 text-amber-900 border-amber-300'
-                          }`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-700 tabular-nums"
                         >
-                          {allFiveRightsChecked && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                          )}
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              allFiveRightsChecked ? 'bg-emerald-500' : 'bg-amber-500'
+                            }`}
+                            aria-hidden="true"
+                          />
                           <span>{checkedCount}/5 Terverifikasi</span>
                         </span>
                       </div>
@@ -752,7 +720,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                       <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                         <button
                           type="button"
-                          onClick={handleOpenEtiket}
+                          onClick={() => handleOpenEtiket(selectedRx)}
                           disabled={selectedRx.status === 'cancelled'}
                           className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-xl font-semibold text-sm cursor-pointer disabled:opacity-40 whitespace-nowrap transition-[background-color,transform] duration-150 active:scale-[0.98] ${
                             selectedRx.status !== 'pending' && selectedRx.status !== 'preparing'
@@ -793,12 +761,12 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                         )}
 
                         {selectedRx.status === 'completed' ? (
-                          <span className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 bg-emerald-50 text-emerald-900 rounded-xl font-semibold text-sm border border-emerald-300">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+                          <span className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 bg-slate-50 text-slate-800 rounded-xl font-semibold text-sm border border-slate-200">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
                             <span>Obat Telah Diserahkan</span>
                           </span>
                         ) : selectedRx.status === 'cancelled' ? (
-                          <span className="min-h-[42px] px-4 py-2 bg-rose-50 text-rose-900 rounded-xl font-semibold text-sm border border-rose-300 inline-flex items-center justify-center">
+                          <span className="min-h-[42px] px-4 py-2 bg-rose-50/80 text-rose-800 rounded-xl font-semibold text-sm border border-rose-200 inline-flex items-center justify-center">
                             Resep Dibatalkan
                           </span>
                         ) : (
@@ -840,11 +808,15 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
 
       {/* SubTab: Penjualan Bebas & Resep Apotek (OTC) */}
       {activeSubTab === 'otc_prescription' && (
-        <OtcPrescriptionView onNavigateToQueue={() => setActiveSubTab?.('queue_dispensing')} />
+        <OtcPrescriptionView
+          medicines={medicines}
+          loadingMedicines={loading}
+          onNavigateToQueue={() => setActiveSubTab?.('queue_dispensing')}
+        />
       )}
 
       {/* SubTab 2: Peringatan Stok Obat */}
-      {(activeSubTab === 'stock_monitoring' || activeSubTab === 'expiry_monitoring') && (
+      {activeSubTab === 'stock_monitoring' && (
         <StockAlertsTab lowStockMeds={lowStockMeds} />
       )}
 
@@ -852,7 +824,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       {activeSubTab === 'dispensed_history' && (
         <DispensedHistoryTab
           completedPrescriptions={completedPrescriptions}
-          onOpenEtiket={handleOpenEtiketForRx}
+          onOpenEtiket={handleOpenEtiket}
         />
       )}
 
@@ -870,12 +842,11 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
           setRxToCancel(null);
         }}
         onSuccess={() => {
-          setActionSuccess('Resep berhasil dibatalkan dan alasan audit resmi tersimpan.');
+          showTemporarySuccess('Resep berhasil dibatalkan dan alasan audit resmi tersimpan.', 5000);
           handleManualReload();
           if (rxToCancel?.id) {
             loadRxDetail(rxToCancel.id);
           }
-          setTimeout(() => setActionSuccess(null), 5000);
         }}
       />
     </div>

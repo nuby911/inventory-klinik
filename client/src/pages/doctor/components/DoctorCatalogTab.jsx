@@ -1,21 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import { Search } from 'lucide-react';
 import { formatRackLabel } from '../../../utils/brandConfig';
+import { usePagination } from '../../../hooks/usePagination';
 import { StockStatusBadge } from '../../../components/ui/StatusBadge';
 import PaginationBar from '../../../components/ui/PaginationBar';
 
 const PAGE_SIZE = 15;
 
 export default function DoctorCatalogTab({ medicines = [], searchQuery, onSearchChange }) {
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const totalPages = Math.max(1, Math.ceil(medicines.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedMeds = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return medicines.slice(start, start + PAGE_SIZE);
-  }, [medicines, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedMeds
+  } = usePagination(medicines, PAGE_SIZE);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -73,8 +71,8 @@ export default function DoctorCatalogTab({ medicines = [], searchQuery, onSearch
                   </span>
                 </div>
                 {m.contraindications && (
-                  <div className="text-rose-800 font-medium">
-                    Kontraindikasi: {m.contraindications}
+                  <div className="text-slate-700 font-medium">
+                    Kontraindikasi: <span className="text-slate-600 font-normal">{m.contraindications}</span>
                   </div>
                 )}
               </div>
@@ -122,7 +120,7 @@ export default function DoctorCatalogTab({ medicines = [], searchQuery, onSearch
                       Total: {m.total_stock} {m.base_unit}
                     </div>
                   </td>
-                  <td className="py-3 px-3.5 text-rose-800 text-xs font-medium">
+                  <td className="py-3 px-3.5 text-slate-600 text-xs">
                     {m.contraindications || '—'}
                   </td>
                   <td className="py-3 px-3 text-right whitespace-nowrap">

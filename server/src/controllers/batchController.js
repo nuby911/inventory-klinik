@@ -1,20 +1,40 @@
 const db = require('../config/database');
 const { convertToBaseUnit } = require('../services/fefoService');
+const {
+  CLINIC,
+  getTodayWib,
+  addDaysYmd,
+  computeDaysUntilExpiryWIB
+} = require('../utils/clinicHelpers');
 
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const stmtExpiringBatches = db.prepare(`
+  SELECT b.id, b.medicine_id, b.batch_number, b.expired_date, b.stock_qty,
+         b.rack_location, b.distributor, b.created_at,
+         m.name AS medicine_name, m.code AS medicine_code, m.base_unit
+  FROM medicine_batches b
+  JOIN medicines m ON b.medicine_id = m.id
+  WHERE b.stock_qty > 0 AND b.expired_date <= ?
+  ORDER BY b.expired_date ASC, b.id ASC
+`);
 
-function computeDaysUntilExpiryWIB(expiredDateStr) {
-  const todayWib = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-  const expMs = Date.parse(`${expiredDateStr}T00:00:00Z`);
-  const todayMs = Date.parse(`${todayWib}T00:00:00Z`);
-  return Math.round((expMs - todayMs) / MS_PER_DAY);
+function enrichBatchRow(b, todayWib) {
+  const diffDays = computeDaysUntilExpiryWIB(b.expired_date, todayWib);
+  return {
+    ...b,
+    daysUntilExpiry: diffDays,
+    isExpired: diffDays < 0,
+    isCritical: diffDays >= 0 && diffDays <= CLINIC.nearExpiryDays
+  };
 }
 
 function getBatches(req, res) {
   try {
     const { medicine_id, expiring_soon } = req.query;
+    const todayWib = getTodayWib();
     let query = `
-      SELECT b.*, m.name as medicine_name, m.code as medicine_code, m.base_unit
+      SELECT b.id, b.medicine_id, b.batch_number, b.expired_date, b.stock_qty,
+             b.rack_location, b.distributor, b.created_at,
+             m.name AS medicine_name, m.code AS medicine_code, m.base_unit
       FROM medicine_batches b
       JOIN medicines m ON b.medicine_id = m.id
       WHERE b.stock_qty > 0
@@ -27,24 +47,14 @@ function getBatches(req, res) {
     }
 
     if (expiring_soon) {
-      query += ` AND date(b.expired_date) <= date('now', '+7 hours', '+60 days')`;
+      query += ` AND b.expired_date <= ?`;
+      params.push(addDaysYmd(todayWib, CLINIC.nearExpiryDays));
     }
 
-    query += ` ORDER BY b.expired_date ASC`;
+    query += ` ORDER BY b.expired_date ASC, b.id ASC`;
 
     const batches = db.prepare(query).all(...params);
-
-    const enriched = batches.map(b => {
-      const diffDays = computeDaysUntilExpiryWIB(b.expired_date);
-      return {
-        ...b,
-        daysUntilExpiry: diffDays,
-        isExpired: diffDays < 0,
-        isCritical: diffDays >= 0 && diffDays <= 60
-      };
-    });
-
-    res.json({ success: true, data: enriched });
+    res.json({ success: true, data: batches.map((b) => enrichBatchRow(b, todayWib)) });
   } catch (error) {
     console.error('getBatches error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat data batch.' });
@@ -53,27 +63,11 @@ function getBatches(req, res) {
 
 function getExpiringBatches(req, res) {
   try {
+    const todayWib = getTodayWib();
     const parsedDays = Number(req.query.days);
-    const days = Number.isFinite(parsedDays) && parsedDays > 0 ? Math.min(Math.floor(parsedDays), 3650) : 60;
-    const batches = db.prepare(`
-      SELECT b.*, m.name as medicine_name, m.code as medicine_code, m.base_unit
-      FROM medicine_batches b
-      JOIN medicines m ON b.medicine_id = m.id
-      WHERE b.stock_qty > 0 AND date(b.expired_date) <= date('now', '+7 hours', '+' || ? || ' days')
-      ORDER BY b.expired_date ASC
-    `).all(days);
-
-    const enriched = batches.map(b => {
-      const diffDays = computeDaysUntilExpiryWIB(b.expired_date);
-      return {
-        ...b,
-        daysUntilExpiry: diffDays,
-        isExpired: diffDays < 0,
-        isCritical: diffDays >= 0 && diffDays <= 60
-      };
-    });
-
-    res.json({ success: true, data: enriched });
+    const days = Number.isFinite(parsedDays) && parsedDays > 0 ? Math.min(Math.floor(parsedDays), 3650) : CLINIC.nearExpiryDays;
+    const batches = stmtExpiringBatches.all(addDaysYmd(todayWib, days));
+    res.json({ success: true, data: batches.map((b) => enrichBatchRow(b, todayWib)) });
   } catch (error) {
     console.error('getExpiringBatches error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat batch mendekati ED.' });
@@ -162,7 +156,7 @@ function addBatch(req, res) {
         const insertBatchStmt = db.prepare(`
           INSERT INTO medicine_batches (medicine_id, batch_number, expired_date, stock_qty, rack_location, distributor, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(medicine_id, cleanBatchNo, expired_date, qtyBase, rack_location || med.rack_location, distributor || 'Supplier Utama', nowIso);
+        `).run(medicine_id, cleanBatchNo, expired_date, qtyBase, rack_location || med.rack_location, distributor || CLINIC.defaultDistributor, nowIso);
         batchId = insertBatchStmt.lastInsertRowid;
       }
 
@@ -172,7 +166,7 @@ function addBatch(req, res) {
       return { batchId, isMerged };
     });
 
-    const result = saveBatchTx();
+    const result = saveBatchTx.immediate();
 
     const io = req.app.get('io');
     if (io) {

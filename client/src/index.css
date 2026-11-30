@@ -1,13 +1,6 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-navy: #155ea3;
-  --color-brand-navy-dark: #0f3d6b;
-  --color-brand-navy-light: #e8f2fc;
-  /* Accessible crimson (>= 5.6:1 contrast on white / #f8fbfe) */
-  --color-brand-red: #c81011;
-  --color-brand-red-dark: #991b1b;
-  --color-brand-red-light: #fef2f2;
   --ease-out-ui: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }

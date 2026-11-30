@@ -1,6 +1,13 @@
 import React from 'react';
 import { formatDateID, formatDateTimeWIB } from '../../utils/dateUtils';
-import { BRAND, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import {
+  BRAND,
+  ROLE_LABELS,
+  formatDoctorDisplay,
+  formatPharmacistDisplay
+} from '../../utils/brandConfig';
+import { isOtcPrescription } from '../../utils/clinicalUtils';
+import OfficialPrintLayout, { PrintSignatureColumn } from './OfficialPrintLayout';
 
 const STATUS_TEXT = {
   pending: 'Menunggu',
@@ -9,22 +16,7 @@ const STATUS_TEXT = {
   cancelled: 'Dibatalkan'
 };
 
-const ROLE_LABELS = {
-  dokter: 'Dokter',
-  apoteker: 'Apoteker',
-  admin: 'Admin Logistik'
-};
-
-function isOtcRow(p) {
-  return (
-    p.prescription_code?.startsWith('APT-') ||
-    p.prescription_type === 'otc' ||
-    p.doctor_role === 'apoteker' ||
-    p.medical_record_number === 'UMUM'
-  );
-}
-
-export default function OfficialReportPrintSheet({
+function OfficialReportPrintSheet({
   periodLabel,
   currentUser,
   metrics,
@@ -47,7 +39,10 @@ export default function OfficialReportPrintSheet({
       : `${rawName} (${roleLabel})`;
 
   const totalTopQty = topMedicines.reduce((sum, m) => sum + (Number(m.total_quantity_base) || 0), 0);
-  const totalTopFreq = topMedicines.reduce((sum, m) => sum + (Number(m.prescription_frequency) || 0), 0);
+  const totalTopFreq = topMedicines.reduce(
+    (sum, m) => sum + (Number(m.prescription_frequency) || 0),
+    0
+  );
 
   const dailyTotals = dailyTrends.reduce(
     (acc, t) => ({
@@ -69,65 +64,42 @@ export default function OfficialReportPrintSheet({
       ? [signatories.doctor]
       : BRAND.doctors.map((name) => ({ name, sip_number: null }));
 
-  const doctorsSummaryLine = activeDoctors
-    .map((d) => formatDoctorDisplay(d.name))
-    .join(' · ');
+  const doctorsSummaryLine = activeDoctors.map((d) => formatDoctorDisplay(d.name)).join(' · ');
+
+  const pharmacistName = signatories.pharmacist?.name
+    ? formatPharmacistDisplay(signatories.pharmacist.name)
+    : 'Apoteker Penanggung Jawab';
+  const pharmacistSip = signatories.pharmacist?.sip_number || 'SIPA. .............................';
+  const hasTwoDoctors = activeDoctors.length >= 2;
+  const sigSpacer = hasTwoDoctors ? 'h-14' : 'h-16';
+
+  const pharmacistAndDirectorSigs = (
+    <>
+      <PrintSignatureColumn
+        heading="Penanggung Jawab Farmasi,"
+        name={pharmacistName}
+        subtitle={pharmacistSip}
+        monoSubtitle
+        spacerClass={sigSpacer}
+      />
+      <PrintSignatureColumn
+        heading="Mengetahui / Menyetujui,"
+        name={`Pimpinan ${BRAND.name}`}
+        subtitle={BRAND.subBrand}
+        spacerClass={sigSpacer}
+      />
+    </>
+  );
 
   return (
-    <table className="w-full border-collapse bg-white text-black font-sans text-[10pt] leading-[1.4]">
-      {/* Repeats cleanly at top of EVERY printed page so @page margin: 0 keeps neat 12mm top margin while suppressing browser header */}
-      <thead>
-        <tr>
-          <td className="p-0 border-0">
-            <div className="h-[12mm]" />
-          </td>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td className="px-[14mm] py-0 border-0 align-top">
-            <div className="official-report-doc">
-      {/* KOP SURAT RESMI KLINIK (Standar Administrasi Fasilitas Kesehatan Indonesia) */}
-      <header className="pb-2.5 mb-4">
-        <div className="flex items-center gap-4 pb-2.5">
-          <img
-            src="/logo-badge.webp"
-            alt={`Logo ${BRAND.name}`}
-            width={56}
-            height={56}
-            className="w-14 h-14 object-contain shrink-0 grayscale contrast-125"
-          />
-          <div className="flex-1 text-center pr-14">
-            <div className="text-[15pt] font-extrabold uppercase tracking-[0.06em] text-black leading-tight">
-              {BRAND.upper}
-            </div>
-            <div className="text-[10pt] font-bold uppercase tracking-[0.04em] text-neutral-800 mt-0.5">
-              Instalasi Farmasi &amp; {BRAND.subBrand}
-            </div>
-            <div className="text-[8.5pt] text-neutral-700 mt-0.5">
-              {BRAND.address}
-            </div>
-            <div className="text-[8.5pt] font-medium text-neutral-700">
-              {BRAND.sia}
-            </div>
-          </div>
-        </div>
-        {/* Garis Ganda Resmi Kop Surat */}
-        <div className="border-b-[2.5px] border-black" />
-        <div className="border-b border-black mt-[2px]" />
-      </header>
-
-      {/* JUDUL LAPORAN & METADATA FORMAL */}
-      <section className="mb-4 break-inside-avoid">
-        <div className="text-center mb-3">
-          <h1 className="text-[12pt] font-extrabold uppercase tracking-[0.05em] text-black underline underline-offset-4">
-            LAPORAN REKAPITULASI PELAYANAN FARMASI &amp; PERESEPAN
-          </h1>
-          <p className="text-[9pt] text-neutral-700 mt-1">
-            Periode Pelaporan: <strong className="text-black">{periodLabel}</strong>
-          </p>
-        </div>
-
+    <OfficialPrintLayout
+      title="LAPORAN REKAPITULASI PELAYANAN FARMASI & PERESEPAN"
+      periodLabel={periodLabel}
+      printedDateLong={printedDateLong}
+      printedDateTime={printedDateTime}
+      footerLabel={`Dokumen Resmi Internal · SIM Farmasi ${BRAND.name}`}
+      closingParagraph={`Demikian laporan rekapitulasi pelayanan farmasi dan peresepan ini disusun berdasarkan data operasional Sistem Informasi ${BRAND.name} untuk dipergunakan sebagaimana mestinya.`}
+      metadata={
         <table className="report-data-table w-full border-collapse border border-neutral-800 text-[8.5pt]">
           <tbody>
             <tr>
@@ -154,9 +126,7 @@ export default function OfficialReportPrintSheet({
               <td className="border border-neutral-400 bg-neutral-100 font-semibold px-2.5 py-1.5">
                 Dicetak Oleh
               </td>
-              <td className="border border-neutral-400 px-2.5 py-1.5">
-                {printedByDisplay}
-              </td>
+              <td className="border border-neutral-400 px-2.5 py-1.5">{printedByDisplay}</td>
             </tr>
             <tr>
               <td className="border border-neutral-400 bg-neutral-100 font-semibold px-2.5 py-1.5">
@@ -168,8 +138,42 @@ export default function OfficialReportPrintSheet({
             </tr>
           </tbody>
         </table>
-      </section>
-
+      }
+      signatures={
+        hasTwoDoctors ? (
+          <div className="space-y-6 text-center text-[8.5pt] text-black">
+            <div className="grid grid-cols-2 gap-10">
+              {activeDoctors.slice(0, 2).map((doc, idx) => (
+                <PrintSignatureColumn
+                  key={doc.id || doc.name || idx}
+                  heading={`Dokter Praktik ${idx === 0 ? 'I' : 'II'},`}
+                  name={formatDoctorDisplay(doc.name)}
+                  subtitle={doc.sip_number || 'SIP. ..............................'}
+                  monoSubtitle
+                  spacerClass="h-14"
+                />
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-10">{pharmacistAndDirectorSigs}</div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-6 text-center text-[8.5pt] text-black">
+            <PrintSignatureColumn
+              heading="Penanggung Jawab Medis,"
+              name={
+                activeDoctors[0]?.name
+                  ? formatDoctorDisplay(activeDoctors[0].name)
+                  : 'Dokter Penanggung Jawab'
+              }
+              subtitle={activeDoctors[0]?.sip_number || 'SIP. ..............................'}
+              monoSubtitle
+              spacerClass="h-16"
+            />
+            {pharmacistAndDirectorSigs}
+          </div>
+        )
+      }
+    >
       {/* BAGIAN I: RINGKASAN KINERJA PELAYANAN */}
       <section className="mb-5 break-inside-avoid">
         <h2 className="text-[10pt] font-bold uppercase tracking-wide text-black mb-1.5">
@@ -368,7 +372,7 @@ export default function OfficialReportPrintSheet({
         )}
       </section>
 
-      {/* BAGIAN IV: RINCIAN SELURUH TRANSAKSI RESEP (Tidak terpotong pagination) */}
+      {/* BAGIAN IV: RINCIAN SELURUH TRANSAKSI RESEP */}
       <section className="mb-6">
         <h2 className="text-[10pt] font-bold uppercase tracking-wide text-black mb-1.5">
           IV. Rincian Daftar Transaksi Resep ({prescriptions.length} Transaksi)
@@ -393,7 +397,7 @@ export default function OfficialReportPrintSheet({
             </thead>
             <tbody>
               {prescriptions.map((p, idx) => {
-                const otc = isOtcRow(p);
+                const otc = isOtcPrescription(p);
                 return (
                   <tr key={p.id || idx} className="break-inside-avoid align-top">
                     <td className="border border-neutral-400 px-1.5 py-1 text-center tabular-nums">
@@ -433,121 +437,8 @@ export default function OfficialReportPrintSheet({
           </table>
         )}
       </section>
-
-      {/* PENUTUP & PENGESAHAN TANDA TANGAN RESMI */}
-      <footer className="break-inside-avoid pt-2">
-        <p className="text-[8.5pt] text-neutral-800 mb-5 leading-relaxed">
-          Demikian laporan rekapitulasi pelayanan farmasi dan peresepan ini disusun berdasarkan
-          data operasional Sistem Informasi {BRAND.name} untuk dipergunakan sebagaimana mestinya.
-        </p>
-
-        <div className="text-right text-[9pt] text-black mb-4">
-          Bandar Lampung, {printedDateLong}
-        </div>
-
-        {activeDoctors.length >= 2 ? (
-          <div className="space-y-6 text-center text-[8.5pt] text-black">
-            <div className="grid grid-cols-2 gap-10">
-              {activeDoctors.slice(0, 2).map((doc, idx) => (
-                <div key={doc.id || doc.name || idx}>
-                  <div className="font-semibold">
-                    Dokter Praktik {idx === 0 ? 'I' : 'II'},
-                  </div>
-                  <div className="h-14" />
-                  <div className="font-bold underline underline-offset-2">
-                    {formatDoctorDisplay(doc.name)}
-                  </div>
-                  <div className="text-[7.5pt] text-neutral-700 mt-0.5 font-mono">
-                    {doc.sip_number || 'SIP. ..............................'}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-10">
-              <div>
-                <div className="font-semibold">Penanggung Jawab Farmasi,</div>
-                <div className="h-14" />
-                <div className="font-bold underline underline-offset-2">
-                  {signatories.pharmacist?.name
-                    ? formatPharmacistDisplay(signatories.pharmacist.name)
-                    : 'Apoteker Penanggung Jawab'}
-                </div>
-                <div className="text-[7.5pt] text-neutral-700 mt-0.5 font-mono">
-                  {signatories.pharmacist?.sip_number || 'SIPA. .............................'}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-semibold">Mengetahui / Menyetujui,</div>
-                <div className="h-14" />
-                <div className="font-bold underline underline-offset-2">
-                  Pimpinan {BRAND.name}
-                </div>
-                <div className="text-[7.5pt] text-neutral-700 mt-0.5">
-                  {BRAND.subBrand}
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-6 text-center text-[8.5pt] text-black">
-            <div>
-              <div className="font-semibold">Penanggung Jawab Medis,</div>
-              <div className="h-16" />
-              <div className="font-bold underline underline-offset-2">
-                {activeDoctors[0]?.name
-                  ? formatDoctorDisplay(activeDoctors[0].name)
-                  : 'Dokter Penanggung Jawab'}
-              </div>
-              <div className="text-[7.5pt] text-neutral-700 mt-0.5 font-mono">
-                {activeDoctors[0]?.sip_number || 'SIP. ..............................'}
-              </div>
-            </div>
-
-            <div>
-              <div className="font-semibold">Penanggung Jawab Farmasi,</div>
-              <div className="h-16" />
-              <div className="font-bold underline underline-offset-2">
-                {signatories.pharmacist?.name
-                  ? formatPharmacistDisplay(signatories.pharmacist.name)
-                  : 'Apoteker Penanggung Jawab'}
-              </div>
-              <div className="text-[7.5pt] text-neutral-700 mt-0.5 font-mono">
-                {signatories.pharmacist?.sip_number || 'SIPA. .............................'}
-              </div>
-            </div>
-
-            <div>
-              <div className="font-semibold">Mengetahui / Menyetujui,</div>
-              <div className="h-16" />
-              <div className="font-bold underline underline-offset-2">
-                Pimpinan {BRAND.name}
-              </div>
-              <div className="text-[7.5pt] text-neutral-700 mt-0.5">
-                {BRAND.subBrand}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-6 pt-2 border-t border-neutral-400 flex items-center justify-between text-[7.5pt] text-neutral-600">
-          <span>Dokumen Resmi Internal · SIM Farmasi {BRAND.name}</span>
-          <span className="font-mono tabular-nums">Dicetak: {printedDateTime}</span>
-        </div>
-      </footer>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-      {/* Repeats cleanly at bottom of EVERY printed page for balanced 12mm bottom margin */}
-      <tfoot>
-        <tr>
-          <td className="p-0 border-0">
-            <div className="h-[12mm]" />
-          </td>
-        </tr>
-      </tfoot>
-    </table>
+    </OfficialPrintLayout>
   );
 }
+
+export default React.memo(OfficialReportPrintSheet);

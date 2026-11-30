@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, RefreshCw, Search, ArrowUpDown } from 'lucide-react';
 import { formatRackLabel } from '../../../utils/brandConfig';
+import { usePagination } from '../../../hooks/usePagination';
 import { StockStatusBadge } from '../../../components/ui/StatusBadge';
 import PaginationBar from '../../../components/ui/PaginationBar';
 
@@ -26,17 +27,6 @@ export default function MedicineCatalogTab({
 }) {
   const [sortBy, setSortBy] = useState('name'); // 'name' | 'stock' | 'status'
   const [sortDir, setSortDir] = useState('asc'); // 'asc' | 'desc'
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const toggleSort = (field) => {
-    if (sortBy === field) {
-      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortBy(field);
-      setSortDir('asc');
-    }
-    setCurrentPage(1);
-  };
 
   const filteredMeds = useMemo(() => {
     const q = searchQuery.toLowerCase();
@@ -65,12 +55,22 @@ export default function MedicineCatalogTab({
     });
   }, [medicines, searchQuery, selectedCategory, sortBy, sortDir]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredMeds.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedMeds = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredMeds.slice(start, start + PAGE_SIZE);
-  }, [filteredMeds, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedMeds
+  } = usePagination(filteredMeds, PAGE_SIZE);
+
+  const toggleSort = (field) => {
+    if (sortBy === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(field);
+      setSortDir('asc');
+    }
+    setCurrentPage(1);
+  };
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">

@@ -1,5 +1,15 @@
 const db = require('../config/database');
 const { convertToBaseUnit, dispensePrescriptionFEFO } = require('../services/fefoService');
+const {
+  CLINIC,
+  getTodayWib,
+  isExternalMedicine,
+  isOtcPrescription
+} = require('../utils/clinicHelpers');
+
+const ALLERGY_STOP_WORDS = new Set([
+  'alergi', 'golongan', 'turunan', 'turunannya', 'riwayat', 'dan', 'atau', 'pada', 'berat', 'akut'
+]);
 
 function emitToClinicalStaff(io, event, data) {
   if (!io) return;
@@ -19,7 +29,7 @@ function checkAllergyConflict(allergyStr, contraStr) {
   if (allergyLower === 'tidak ada' || allergyLower === 'none' || allergyLower === '-') return false;
 
   const clean = (str) => str.toLowerCase().replace(/[^a-z0-9\s,/]/g, ' ');
-  const stopWords = new Set(['alergi', 'golongan', 'turunan', 'turunannya', 'riwayat', 'dan', 'atau', 'pada', 'berat', 'akut']);
+  const stopWords = ALLERGY_STOP_WORDS;
 
   const tokenize = (str) => clean(str)
     .split(/[,/]/)
@@ -44,35 +54,48 @@ function checkAllergyConflict(allergyStr, contraStr) {
 function getPrescriptions(req, res) {
   try {
     const { status } = req.query;
-    let query = `
-      SELECT p.*, pt.name as patient_name, pt.medical_record_number, pt.allergies,
-             pt.gender, pt.date_of_birth, pt.blood_type, pt.weight_kg, pt.insurance_type,
-             u.name as doctor_name, u.role as doctor_role,
-             cu.name as cancelled_by_name,
-             (SELECT COUNT(*) FROM prescription_items WHERE prescription_id = p.id) as item_count
-      FROM prescriptions p
+    const parsedLimit = Number(req.query.limit);
+    // ponytail: capped at 500 recent prescriptions; switch to cursor pagination when active clinic volume exceeds 500/view
+    const rowLimit = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 500) : 500;
+    const isAdminLogistics = req.user?.role === 'admin';
+
+    const clinicalCols = isAdminLogistics
+      ? ''
+      : ', p.notes, pt.allergies, pt.date_of_birth, pt.blood_type, pt.weight_kg';
+
+    const whereSql = status ? 'WHERE p.status = ?' : '';
+    const params = status ? [status, rowLimit] : [rowLimit];
+
+    const prescriptions = db.prepare(`
+      WITH page_rx AS (
+        SELECT p.id, p.prescription_code, p.patient_id, p.doctor_id, p.status,
+               p.is_cito, p.prescription_type, p.notes,
+               p.cancelled_by, p.cancelled_at, p.cancellation_reason, p.created_at
+        FROM prescriptions p
+        ${whereSql}
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT ?
+      )
+      SELECT p.id, p.prescription_code, p.patient_id, p.doctor_id, p.status,
+             p.is_cito, p.prescription_type, p.cancelled_by, p.cancelled_at,
+             p.cancellation_reason, p.created_at,
+             pt.name AS patient_name, pt.medical_record_number, pt.gender, pt.insurance_type
+             ${clinicalCols},
+             u.name AS doctor_name, u.role AS doctor_role,
+             cu.name AS cancelled_by_name,
+             COALESCE(cnt.item_count, 0) AS item_count
+      FROM page_rx p
       JOIN patients pt ON p.patient_id = pt.id
       JOIN users u ON p.doctor_id = u.id
       LEFT JOIN users cu ON p.cancelled_by = cu.id
-      WHERE 1=1
-    `;
-    const params = [];
-
-    if (status) {
-      query += ` AND p.status = ?`;
-      params.push(status);
-    }
-
-    query += ` ORDER BY p.created_at DESC`;
-
-    const rawPrescriptions = db.prepare(query).all(...params);
-    const isAdminLogistics = req.user?.role === 'admin';
-    const prescriptions = isAdminLogistics
-      ? rawPrescriptions.map((row) => {
-          const { allergies: _a, date_of_birth: _d, blood_type: _b, weight_kg: _w, notes: _n, ...safeRow } = row;
-          return safeRow;
-        })
-      : rawPrescriptions;
+      LEFT JOIN (
+        SELECT prescription_id, COUNT(*) AS item_count
+        FROM prescription_items
+        WHERE prescription_id IN (SELECT id FROM page_rx)
+        GROUP BY prescription_id
+      ) cnt ON cnt.prescription_id = p.id
+      ORDER BY p.created_at DESC, p.id DESC
+    `).all(...params);
 
     res.json({ success: true, data: prescriptions });
   } catch (error) {
@@ -116,7 +139,7 @@ function getPrescriptionById(req, res) {
     });
   } catch (error) {
     console.error('getPrescriptionById error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memuat detail resep.' });
   }
 }
 
@@ -192,10 +215,22 @@ function createPrescription(req, res) {
     // Safety Contraindication, Stock Warning & Discrete Integer Validation (compute qtyBaseUnit once per item)
     const warnings = [];
     const preparedItems = [];
+    // Batch-load all requested medicines in ONE query (eliminates N+1)
+    const requestedMedIds = [...new Set(items.map((it) => Number(it.medicine_id)))];
+    const medPlaceholders = requestedMedIds.map(() => '?').join(',');
+    const medMap = new Map(
+      db
+        .prepare(
+          `SELECT id, name, category, base_unit, contraindications FROM medicines WHERE id IN (${medPlaceholders})`
+        )
+        .all(...requestedMedIds)
+        .map((m) => [m.id, m])
+    );
+
     const cumulativeDemand = new Map();
 
     for (const item of items) {
-      const med = db.prepare('SELECT id, name, category, base_unit, contraindications FROM medicines WHERE id = ?').get(item.medicine_id);
+      const med = medMap.get(Number(item.medicine_id));
       if (!med) {
         return res.status(404).json({ success: false, message: `Obat ID ${item.medicine_id} tidak ditemukan dalam katalog klinik.` });
       }
@@ -246,20 +281,31 @@ function createPrescription(req, res) {
       });
     }
 
-    // 2. Cumulative sellable stock pre-check per medicine
-    for (const { med, totalNeeded } of cumulativeDemand.values()) {
-      const sellableStock = db.prepare(`
-        SELECT COALESCE(SUM(stock_qty), 0) as stock 
-        FROM medicine_batches 
-        WHERE medicine_id = ? AND stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
-      `).get(med.id)?.stock || 0;
-
+    // 2. Cumulative sellable stock pre-check in ONE grouped query (sargable via idx_batches_med_active_fefo)
+    const todayWib = getTodayWib();
+    const demandIds = [...cumulativeDemand.keys()];
+    const stockMap = new Map();
+    if (demandIds.length > 0) {
+      const ph = demandIds.map(() => '?').join(',');
+      for (const row of db
+        .prepare(
+          `SELECT medicine_id, COALESCE(SUM(stock_qty), 0) AS stock
+           FROM medicine_batches
+           WHERE medicine_id IN (${ph}) AND stock_qty > 0 AND expired_date >= ?
+           GROUP BY medicine_id`
+        )
+        .all(...demandIds, todayWib)) {
+        stockMap.set(row.medicine_id, row.stock);
+      }
+    }
+    for (const [medId, { med, totalNeeded }] of cumulativeDemand.entries()) {
+      const sellableStock = stockMap.get(medId) || 0;
       if (sellableStock < totalNeeded) {
         warnings.push(`PERINGATAN STOK: Sisa stok aktif '${med.name}' di apotek (${sellableStock} ${med.base_unit}) kurang dari jumlah resep (${totalNeeded} ${med.base_unit}). Resep tetap dikirim namun memerlukan restock sebelum penyerahan.`);
       }
     }
 
-    const year = new Date().getFullYear();
+    const year = Number(todayWib.slice(0, 4));
 
     // Atomic transaction creating patient (if new) and prescription
     const createTransaction = db.transaction(() => {
@@ -306,7 +352,7 @@ function createPrescription(req, res) {
             patient_date_of_birth || null,
             patient_phone || null,
             patient_allergies || 'Tidak Ada',
-            isOtc ? 'Umum' : 'Umum'
+            'Umum'
           );
           resolvedPatientId = insertP.lastInsertRowid;
         }
@@ -330,7 +376,7 @@ function createPrescription(req, res) {
       const insertItem = db.prepare(`
         INSERT INTO prescription_items 
         (prescription_id, medicine_id, unit_selected, quantity_input, quantity_base_unit, dosage_instruction, is_racikan, racikan_name, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?)
       `);
 
       for (const { item, qtyBaseUnit } of preparedItems) {
@@ -341,8 +387,6 @@ function createPrescription(req, res) {
           item.quantity_input,
           qtyBaseUnit,
           item.dosage_instruction,
-          0,
-          null,
           item.notes || null
         );
       }
@@ -350,7 +394,7 @@ function createPrescription(req, res) {
       return rxId;
     });
 
-    const newRxId = createTransaction();
+    const newRxId = createTransaction.immediate();
 
     // Direct dispensing support for immediate OTC sales
     let dispensedResult = null;
@@ -465,37 +509,51 @@ function updatePrescriptionStatus(req, res) {
       }
 
       const nowIso = new Date().toISOString();
+      // Atomic state guard prevents TOCTOU race overwriting a concurrently completed prescription
+      const isDokter = req.user?.role === 'dokter';
       const updateRes = db.prepare(`
-        UPDATE prescriptions 
-        SET status = 'cancelled', 
-            cancelled_by = ?, 
-            cancelled_at = ?, 
-            cancellation_reason = ? 
+        UPDATE prescriptions
+        SET status = 'cancelled',
+            cancelled_by = ?,
+            cancelled_at = ?,
+            cancellation_reason = ?
         WHERE id = ?
-      `).run(req.user.id, nowIso, reason.trim(), id);
+          AND status IN ('pending', 'preparing')
+          AND (? = 0 OR (doctor_id = ? AND status = 'pending'))
+      `).run(req.user.id, nowIso, reason.trim(), id, isDokter ? 1 : 0, req.user.id);
 
       if (updateRes.changes === 0) {
-        return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
+        return res.status(409).json({
+          success: false,
+          message: 'Status resep telah berubah secara bersamaan dan tidak dapat dibatalkan.'
+        });
       }
 
       const io = req.app.get('io');
-      emitToClinicalStaff(io, 'prescription:status_changed', { 
-        id: Number(id), 
+      emitToClinicalStaff(io, 'prescription:status_changed', {
+        id: Number(id),
         status: 'cancelled',
         cancelled_by_name: req.user.name,
         cancelled_at: nowIso,
         cancellation_reason: reason.trim()
       });
 
-      return res.json({ 
-        success: true, 
-        message: 'Resep berhasil dibatalkan dan alasan tercatat dalam rekam medis klinik.' 
+      return res.json({
+        success: true,
+        message: 'Resep berhasil dibatalkan dan alasan tercatat dalam rekam medis klinik.'
       });
     }
 
-    const updateRes = db.prepare('UPDATE prescriptions SET status = ? WHERE id = ?').run(status, id);
+    const updateRes = db.prepare(`
+      UPDATE prescriptions
+      SET status = ?
+      WHERE id = ? AND status IN ('pending', 'preparing')
+    `).run(status, id);
     if (updateRes.changes === 0) {
-      return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
+      return res.status(409).json({
+        success: false,
+        message: 'Status resep telah berubah (selesai atau dibatalkan) dan tidak dapat diperbarui.'
+      });
     }
 
     const io = req.app.get('io');
@@ -504,7 +562,7 @@ function updatePrescriptionStatus(req, res) {
     res.json({ success: true, message: `Status resep diubah menjadi ${status}` });
   } catch (error) {
     console.error('updatePrescriptionStatus error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal saat memperbarui status resep.' });
   }
 }
 
@@ -556,16 +614,11 @@ function getEtiketData(req, res) {
       return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
     }
 
-    const isOtc =
-      prescription.prescription_type === 'otc' ||
-      prescription.doctor_role === 'apoteker' ||
-      prescription.prescription_code?.startsWith('APT-') ||
-      prescription.medical_record_number === 'UMUM';
+    const isOtc = isOtcPrescription(prescription);
 
     const items = db.prepare(`
-      SELECT pi.id as item_id, pi.medicine_id, pi.unit_selected, pi.quantity_input, pi.dosage_instruction, pi.notes,
-             pi.is_racikan, pi.racikan_name,
-             m.name as medicine_name, m.category
+      SELECT pi.id AS item_id, pi.medicine_id, pi.unit_selected, pi.quantity_input, pi.dosage_instruction, pi.notes,
+             m.name AS medicine_name, m.category
       FROM prescription_items pi
       JOIN medicines m ON pi.medicine_id = m.id
       WHERE pi.prescription_id = ?
@@ -598,11 +651,17 @@ function getEtiketData(req, res) {
         ? db.prepare('SELECT name, sip_number FROM users WHERE id = ?').get(req.user.id)
         : null;
 
-    const fallbackPharmacistRow = db.prepare(`
-      SELECT name, sip_number FROM users WHERE role = 'apoteker' AND is_active = 1 ORDER BY id ASC LIMIT 1
-    `).get();
+    let fallbackPharmacistRow;
+    const getFallbackPharmacist = () => {
+      if (fallbackPharmacistRow === undefined) {
+        fallbackPharmacistRow = db
+          .prepare("SELECT name, sip_number FROM users WHERE role = 'apoteker' AND is_active = 1 ORDER BY id ASC LIMIT 1")
+          .get() || null;
+      }
+      return fallbackPharmacistRow;
+    };
 
-    // Batch-load nearest active non-expired batch for any undispensed medicines (eliminates N+1)
+    // Batch-load nearest active non-expired batch for any undispensed medicines (sargable via partial FEFO index)
     const missingMedIds = [
       ...new Set(
         items
@@ -616,45 +675,43 @@ function getEtiketData(req, res) {
       const nearestRows = db.prepare(`
         WITH RankedBatches AS (
           SELECT medicine_id, batch_number, expired_date,
-                 ROW_NUMBER() OVER (PARTITION BY medicine_id ORDER BY date(expired_date) ASC, id ASC) AS rn
+                 ROW_NUMBER() OVER (PARTITION BY medicine_id ORDER BY expired_date ASC, id ASC) AS rn
           FROM medicine_batches
           WHERE medicine_id IN (${medPlaceholders})
             AND stock_qty > 0
-            AND date(expired_date) >= date('now', '+7 hours')
+            AND expired_date >= ?
         )
         SELECT medicine_id, batch_number, expired_date
         FROM RankedBatches
         WHERE rn = 1
-      `).all(...missingMedIds);
+      `).all(...missingMedIds, getTodayWib());
       nearestRows.forEach((row) => {
         fallbackBatchesByMedId[row.medicine_id] = row;
       });
     }
 
     const etiketItems = items.map(item => {
-      // Prioritize actual dispensed batch from BPOM audit table (from pre-fetched map)
       const dispensedBatches = batchesByItemId[item.item_id] || [];
       let batchInfo = dispensedBatches.length > 0 ? dispensedBatches[0] : null;
       const dispensedPharmacistName = batchInfo?.pharmacist_name || null;
       const dispensedPharmacistSip = batchInfo?.pharmacist_sip || null;
 
-      // Fallback to nearest active non-expired batch (pre-fetched in batch)
       if (!batchInfo) {
         batchInfo = fallbackBatchesByMedId[item.medicine_id] || null;
       }
 
-      const isExternal = ['salep', 'tetes', 'cair_luar'].includes(item.category?.toLowerCase());
+      const isExternal = isExternalMedicine(item.category, item.medicine_name);
       const resolvedPharmacistSign =
         dispensedPharmacistName ||
         currentPharmacistRow?.name ||
         (req.user?.role === 'apoteker' && req.user?.name ? req.user.name : null) ||
-        fallbackPharmacistRow?.name ||
+        getFallbackPharmacist()?.name ||
         'Apoteker Penanggung Jawab';
       const resolvedPharmacistSip = dispensedPharmacistName
         ? dispensedPharmacistSip
         : currentPharmacistRow
         ? (currentPharmacistRow.sip_number || null)
-        : (fallbackPharmacistRow?.sip_number || null);
+        : (getFallbackPharmacist()?.sip_number || null);
 
       const defaultNote = isExternal
         ? 'OBAT LUAR — TIDAK BOLEH DITELAN'
@@ -664,8 +721,8 @@ function getEtiketData(req, res) {
 
       return {
         itemId: item.item_id,
-        clinicName: 'KLINIK EL MEDIKA',
-        clinicAddress: 'Jl. H. Komarudin, Rajabasa Raya, Bandar Lampung · Telp: 0857-8332-3019',
+        clinicName: CLINIC.upper,
+        clinicAddress: CLINIC.address,
         prescriptionCode: prescription.prescription_code,
         prescriptionType: isOtc ? 'otc' : 'standard',
         isOtc,

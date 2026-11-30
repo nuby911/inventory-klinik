@@ -17,6 +17,7 @@ import FeedbackBanner from '../ui/FeedbackBanner';
 import MedicineCatalogPicker from '../clinical/MedicineCatalogPicker';
 import PrescriptionItemCard from '../clinical/PrescriptionItemCard';
 import { usePrescriptionCart } from '../../hooks/usePrescriptionCart';
+import { getCurrentLocalDateString } from '../../utils/dateUtils';
 
 const OTC_SIGNA_PRESETS = [
   '3 x 1 Tablet Sesudah Makan',
@@ -25,16 +26,26 @@ const OTC_SIGNA_PRESETS = [
   'Bila Demam / Nyeri (PRN)'
 ];
 
-export default function OtcPrescriptionView({ onNavigateToQueue }) {
+const NO_CONTRAINDICATION = () => false;
+
+export default function OtcPrescriptionView({
+  onNavigateToQueue,
+  medicines: propMedicines,
+  loadingMedicines
+}) {
   const { currentUser } = useAuth();
   const { socket } = useSocket();
+  const hasParentMedicines = Array.isArray(propMedicines);
 
   const [walkinNotes, setWalkinNotes] = useState('');
 
-  const [medicines, setMedicines] = useState([]);
+  const [localMedicines, setLocalMedicines] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
-  const [loadingMeds, setLoadingMeds] = useState(true);
+  const [localLoadingMeds, setLocalLoadingMeds] = useState(!hasParentMedicines);
+
+  const medicines = hasParentMedicines ? propMedicines : localMedicines;
+  const loadingMeds = hasParentMedicines ? Boolean(loadingMedicines) : localLoadingMeds;
 
   const [mobileTab, setMobileTab] = useState('catalog');
 
@@ -60,29 +71,30 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
   }, []);
 
   useEffect(() => {
+    if (hasParentMedicines) return undefined;
     let active = true;
     fetchMedicines()
       .then((meds) => {
         if (!active) return;
-        setMedicines(meds);
+        setLocalMedicines(meds);
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setLoadingMeds(false);
+        if (active) setLocalLoadingMeds(false);
       });
 
     return () => {
       active = false;
     };
-  }, [fetchMedicines]);
+  }, [hasParentMedicines, fetchMedicines]);
 
   useEffect(() => {
-    if (!socket) return;
+    if (hasParentMedicines || !socket) return undefined;
     let active = true;
     const handleStockUpdated = () => {
       fetchMedicines()
         .then((meds) => {
-          if (active) setMedicines(meds);
+          if (active) setLocalMedicines(meds);
         })
         .catch(() => {});
     };
@@ -91,9 +103,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
       active = false;
       socket.off('stock:updated', handleStockUpdated);
     };
-  }, [socket, fetchMedicines]);
-
-  const noContraindication = useCallback(() => false, []);
+  }, [hasParentMedicines, socket, fetchMedicines]);
 
   const handleAddMedicine = (med) => {
     setActionError(null);
@@ -127,8 +137,6 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
           unit_selected: item.unit_selected,
           quantity_input: item.quantity_input,
           dosage_instruction: item.dosage_instruction,
-          is_racikan: 0,
-          racikan_name: null,
           notes: item.notes
         }))
       };
@@ -344,7 +352,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
             selectedCategory={selectedCategory}
             onCategoryChange={setSelectedCategory}
             selectedItems={cart.items}
-            isContraindicated={noContraindication}
+            isContraindicated={NO_CONTRAINDICATION}
             onAddMedicine={handleAddMedicine}
             addLabel="+ Masukkan"
             addedLabel="+ Tambah Lagi"
@@ -395,7 +403,7 @@ export default function OtcPrescriptionView({ onNavigateToQueue }) {
               </div>
 
               <span className="text-xs font-mono text-slate-600 tabular-nums">
-                Pembeli Umum · APT-{new Date().getFullYear()}
+                Pembeli Umum · APT-{getCurrentLocalDateString().slice(0, 4)}
               </span>
             </div>
 

@@ -1,13 +1,12 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, AUTH_STORAGE_KEY, AUTH_UNAUTHORIZED_EVENT } from '../services/api';
 import { AuthContext } from './useAuth';
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(() => {
     try {
-      // Clear legacy localStorage so stale sessions do not bypass login on initial entry
-      localStorage.removeItem('almedika_user');
-      const saved = sessionStorage.getItem('almedika_user');
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
       return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
@@ -23,12 +22,11 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.login({ email, password, role });
       if (res && res.data) {
-        // Enforce role consistency
         if (role && res.data.role !== role.toLowerCase()) {
           throw new Error(`Akses ditolak: Akun '${res.data.name}' adalah ${res.data.role.toUpperCase()}, bukan ${role.toUpperCase()}.`);
         }
         setCurrentUser(res.data);
-        sessionStorage.setItem('almedika_user', JSON.stringify(res.data));
+        sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(res.data));
         return { success: true, user: res.data };
       } else {
         throw new Error('Gagal login: Format data tidak valid');
@@ -44,18 +42,15 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     setCurrentUser(null);
     try {
-      sessionStorage.removeItem('almedika_user');
-      localStorage.removeItem('almedika_user');
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
     } catch {}
     window.history.replaceState(null, '', '/login');
   }, []);
 
   useEffect(() => {
-    const handleUnauthorized = () => {
-      logout();
-    };
-    window.addEventListener('almedika:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('almedika:unauthorized', handleUnauthorized);
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, logout);
+    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, logout);
   }, [logout]);
 
   const contextValue = useMemo(() => ({

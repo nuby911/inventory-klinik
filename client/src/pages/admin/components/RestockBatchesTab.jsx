@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { RefreshCw, Plus, Search } from 'lucide-react';
 import { formatRackLabel } from '../../../utils/brandConfig';
+import { usePagination } from '../../../hooks/usePagination';
 import { getExpiryStatus } from './AdminZoneConfig';
 import PaginationBar from '../../../components/ui/PaginationBar';
 
@@ -8,7 +9,6 @@ const PAGE_SIZE = 15;
 
 export default function RestockBatchesTab({ batches = [], openRestock, loadAllData }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
 
   const filteredBatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -21,12 +21,12 @@ export default function RestockBatchesTab({ batches = [], openRestock, loadAllDa
     );
   }, [batches, searchQuery]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredBatches.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedRows = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredBatches.slice(start, start + PAGE_SIZE);
-  }, [filteredBatches, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedRows
+  } = usePagination(filteredBatches, PAGE_SIZE);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">

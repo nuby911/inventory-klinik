@@ -104,12 +104,13 @@ export default function RackDetailModal({ selectedRackDetail, onClose, openResto
             </div>
           </div>
           <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center sm:text-left">
-            <div className="text-xs font-semibold text-slate-600 uppercase">ED &lt; 60 Hari</div>
-            <div
-              className={`text-lg font-extrabold mt-0.5 tabular-nums ${
-                selectedRackDetail.expiringCount > 0 ? 'text-rose-700' : 'text-emerald-700'
-              }`}
-            >
+            <div className="text-xs font-semibold text-slate-600 uppercase inline-flex items-center gap-1.5">
+              {selectedRackDetail.expiringCount > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+              )}
+              <span>ED &lt; 60 Hari</span>
+            </div>
+            <div className="text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">
               {selectedRackDetail.expiringCount} Batch
             </div>
           </div>
@@ -142,9 +143,9 @@ export default function RackDetailModal({ selectedRackDetail, onClose, openResto
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {selectedRackDetail.meds.map((med) => {
-                    const medBatches = selectedRackDetail.batches.filter(
-                      (b) => b.medicine_id === med.id
-                    );
+                    const medBatches =
+                      selectedRackDetail.batchesByMedId?.get(med.id) ||
+                      selectedRackDetail.batches.filter((b) => b.medicine_id === med.id);
                     return (
                       <tr key={med.id} className="hover:bg-slate-50/80">
                         <td className="py-2.5 px-3">

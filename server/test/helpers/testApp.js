@@ -19,7 +19,8 @@ function createTestApp() {
           id: testId ? Number(testId) : defaultId,
           role: roleStr,
           email: `${testRole}@almedika.com`,
-          name: `Test ${testRole}`
+          name: `Test ${testRole}`,
+          tv: 1
         },
         JWT_SECRET,
         { expiresIn: '1h' }

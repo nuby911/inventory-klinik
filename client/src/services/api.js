@@ -1,13 +1,18 @@
-const API_BASE = '/api';
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
+export const AUTH_STORAGE_KEY = 'almedika_user';
+export const AUTH_UNAUTHORIZED_EVENT = 'almedika:unauthorized';
+
+function withQuery(path, params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return `${path}${query ? `?${query}` : ''}`;
+}
 
 function getAuthHeaders() {
   try {
-    const saved = sessionStorage.getItem('almedika_user');
+    const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
     if (saved) {
       const user = JSON.parse(saved);
-      return {
-        'Authorization': `Bearer ${user.token || ''}`
-      };
+      return { Authorization: `Bearer ${user.token || ''}` };
     }
   } catch {
     // silent
@@ -51,13 +56,13 @@ async function request(endpoint, options = {}) {
         (response.status === 403 && errorMsg.toLowerCase().includes('dinonaktifkan')))
     ) {
       try {
-        sessionStorage.removeItem('almedika_user');
-        localStorage.removeItem('almedika_user');
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(AUTH_STORAGE_KEY);
       } catch {
         // silent
       }
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('almedika:unauthorized'));
+        window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
       }
     }
 
@@ -69,16 +74,12 @@ async function request(endpoint, options = {}) {
     throw new Error(`Format respons server bukan JSON: ${text.slice(0, 60)}...`);
   }
 
-  const data = await response.json();
-  return data;
+  return response.json();
 }
 
 export const api = {
   // Prescriptions
-  getPrescriptions: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/prescriptions${query ? `?${query}` : ''}`);
-  },
+  getPrescriptions: (params = {}) => request(withQuery('/prescriptions', params)),
   getPrescriptionById: (id) => request(`/prescriptions/${id}`),
   createPrescription: (payload) => request('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
   updatePrescriptionStatus: (id, status, cancellation_reason = null) => {
@@ -89,52 +90,31 @@ export const api = {
   getEtiketData: (id) => request(`/prescriptions/${id}/etiket`),
 
   // Medicines
-  getMedicines: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/medicines${query ? `?${query}` : ''}`);
-  },
-  getMedicineById: (id) => request(`/medicines/${id}`),
+  getMedicines: (params = {}) => request(withQuery('/medicines', params)),
   getMedicineKpis: () => request('/medicines/kpis'),
   createMedicine: (payload) => request('/medicines', { method: 'POST', body: JSON.stringify(payload) }),
   updateMedicine: (id, payload) => request(`/medicines/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
 
   // Batches
-  getBatches: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/batches${query ? `?${query}` : ''}`);
-  },
+  getBatches: (params = {}) => request(withQuery('/batches', params)),
   getExpiringBatches: (days = 60) => request(`/batches/expiring?days=${days}`),
   addBatch: (payload) => request('/batches', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Reports
-  getRecapReport: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/reports/recap${query ? `?${query}` : ''}`);
-  },
-  getLogisticsReport: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/reports/logistics${query ? `?${query}` : ''}`);
-  },
+  getRecapReport: (params = {}) => request(withQuery('/reports/recap', params)),
+  getLogisticsReport: (params = {}) => request(withQuery('/reports/logistics', params)),
 
-  // Patients & Auth
-  getPatients: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/patients${query ? `?${query}` : ''}`);
-  },
-  getPatientById: (id) => request(`/patients/${id}`),
+  // Patients
+  getPatients: (params = {}) => request(withQuery('/patients', params)),
   createPatient: (payload) => request('/patients', { method: 'POST', body: JSON.stringify(payload) }),
+
   // Users & Staff Management
   getUsers: () => request('/users'),
   createUser: (payload) => request('/users', { method: 'POST', body: JSON.stringify(payload) }),
   updateUser: (id, payload) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   toggleUserStatus: (id, is_active) => request(`/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
   changePassword: (payload) => request('/users/change-password', { method: 'POST', body: JSON.stringify(payload) }),
-  
+
   // Auth
-  login: async (credentials) => {
-    return await request('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(credentials)
-    });
-  }
+  login: (credentials) => request('/auth/login', { method: 'POST', body: JSON.stringify(credentials) })
 };

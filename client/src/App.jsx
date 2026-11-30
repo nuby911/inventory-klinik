@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import {
   LayoutDashboard,
   ClipboardPenLine,
@@ -19,12 +19,12 @@ import { useSocket } from './context/useSocket';
 import { api } from './services/api';
 import Sidebar from './components/common/Sidebar';
 import TopBar from './components/common/TopBar';
-import DashboardAnalytics from './components/common/DashboardAnalytics';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import FeedbackBanner from './components/ui/FeedbackBanner';
 import LoginPage from './pages/auth/LoginPage';
 
-// Code Splitting: Lazy-load role portals and recap view
+// Code Splitting: Lazy-load dashboard, role portals, and report views
+const DashboardAnalytics = lazy(() => import('./components/common/DashboardAnalytics'));
 const DoctorPortal = lazy(() => import('./pages/doctor/DoctorPortal'));
 const PharmacyPortal = lazy(() => import('./pages/pharmacy/PharmacyPortal'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
@@ -136,13 +136,15 @@ function evaluatePathForRole(role, pathname, fallbackTab = 'dashboard') {
 
 function MainApp() {
   const { currentUser, logout } = useAuth();
-  const { socket } = useSocket();
+  const { socket, isConnected } = useSocket();
   const role = currentUser?.role || null;
   const [pendingQueueCount, setPendingQueueCount] = useState(0);
 
   useEffect(() => {
     if (role !== 'apoteker') return undefined;
     let active = true;
+    let debounceTimer = null;
+
     const fetchWaiting = () => {
       api
         .getPrescriptions({ status: 'pending' })
@@ -153,23 +155,31 @@ function MainApp() {
         })
         .catch(() => {});
     };
+
+    const debouncedFetch = () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(fetchWaiting, 300);
+    };
+
     fetchWaiting();
     if (socket) {
-      socket.on('prescription:new', fetchWaiting);
-      socket.on('prescription:status_changed', fetchWaiting);
-      socket.on('prescription:dispensed', fetchWaiting);
+      socket.on('prescription:new', debouncedFetch);
+      socket.on('prescription:status_changed', debouncedFetch);
+      socket.on('prescription:dispensed', debouncedFetch);
     }
-    const interval = setInterval(fetchWaiting, 30000);
+    // Only poll as a fallback when WebSocket is disconnected
+    const interval = isConnected ? null : setInterval(fetchWaiting, 30000);
     return () => {
       active = false;
-      clearInterval(interval);
+      clearTimeout(debounceTimer);
+      if (interval) clearInterval(interval);
       if (socket) {
-        socket.off('prescription:new', fetchWaiting);
-        socket.off('prescription:status_changed', fetchWaiting);
-        socket.off('prescription:dispensed', fetchWaiting);
+        socket.off('prescription:new', debouncedFetch);
+        socket.off('prescription:status_changed', debouncedFetch);
+        socket.off('prescription:dispensed', debouncedFetch);
       }
     };
-  }, [role, socket]);
+  }, [role, socket, isConnected]);
 
   const [routeState, setRouteState] = useState(() => {
     const initial = evaluatePathForRole(role, window.location.pathname, 'dashboard');
@@ -182,6 +192,11 @@ function MainApp() {
     routeState.role === role && role && ROUTE_RULES[role]?.subtabs.includes(routeState.tab)
       ? routeState.tab
       : evaluatePathForRole(role, window.location.pathname, 'dashboard').tab;
+
+  const activeSubTabRef = useRef(activeSubTab);
+  useEffect(() => {
+    activeSubTabRef.current = activeSubTab;
+  }, [activeSubTab]);
 
   const securityAlert = routeState.role === role ? routeState.alert : null;
 
@@ -197,7 +212,7 @@ function MainApp() {
       return;
     }
 
-    const resolved = evaluatePathForRole(role, window.location.pathname, activeSubTab);
+    const resolved = evaluatePathForRole(role, window.location.pathname, activeSubTabRef.current);
     if (resolved.shouldLogout) {
       logout();
       return;
@@ -205,7 +220,7 @@ function MainApp() {
     syncHistoryPath(resolved.canonicalPath);
 
     const handlePopState = () => {
-      const next = evaluatePathForRole(role, window.location.pathname, activeSubTab);
+      const next = evaluatePathForRole(role, window.location.pathname, activeSubTabRef.current);
       if (next.shouldLogout) {
         logout();
         return;
@@ -216,14 +231,21 @@ function MainApp() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [role, activeSubTab, logout, syncHistoryPath]);
+  }, [role, logout, syncHistoryPath]);
 
-  const handleTabChange = (newTab) => {
-    setRouteState({ role, tab: newTab, alert: null });
-    if (role) {
-      window.history.pushState(null, '', `/${role}/${newTab}`);
-    }
-  };
+  const handleTabChange = useCallback(
+    (newTab) => {
+      setRouteState({ role, tab: newTab, alert: null });
+      if (role) {
+        window.history.pushState(null, '', `/${role}/${newTab}`);
+      }
+    },
+    [role]
+  );
+
+  const handleToggleMobile = useCallback(() => {
+    setMobileOpen((prev) => !prev);
+  }, []);
 
   if (!currentUser) {
     return <LoginPage />;
@@ -254,7 +276,7 @@ function MainApp() {
         <TopBar
           activeSubTab={activeSubTab}
           setActiveSubTab={handleTabChange}
-          onToggleMobile={() => setMobileOpen(!mobileOpen)}
+          onToggleMobile={handleToggleMobile}
         />
 
         {/* Security Alert Banner (Shown if link modification / bypass attempt occurs) */}

@@ -45,7 +45,7 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
 
     it('should allow valid JWT for active user to connect to Socket.io without ReferenceError', async () => {
       const token = jwt.sign(
-        { id: 2, role: 'apoteker', email: 'apoteker@almedika.com', name: 'apt. Ratna Dewi' },
+        { id: 2, role: 'apoteker', email: 'apoteker@almedika.com', name: 'apt. Ratna Dewi', tv: 1 },
         JWT_SECRET,
         { expiresIn: '1h' }
       );
@@ -79,7 +79,7 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
       db.prepare('UPDATE users SET is_active = 0 WHERE id = 2').run();
 
       const token = jwt.sign(
-        { id: 2, role: 'apoteker', email: 'apoteker@almedika.com', name: 'apt. Ratna Dewi' },
+        { id: 2, role: 'apoteker', email: 'apoteker@almedika.com', name: 'apt. Ratna Dewi', tv: 1 },
         JWT_SECRET,
         { expiresIn: '1h' }
       );
@@ -740,6 +740,89 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
       const jsonStr = JSON.stringify(body.data);
       assert.strictEqual(jsonStr.includes('patient_name'), false);
       assert.strictEqual(jsonStr.includes('medical_record_number'), false);
+    });
+  });
+
+  describe('10. Deep Efficiency & Security Audit Regressions', () => {
+    it('should reject JWTs missing mandatory tv claim (fail-closed token revocation)', async () => {
+      const legacyToken = jwt.sign(
+        { id: 1, name: 'dr. Test', email: 'dr@test.com', role: 'dokter' },
+        JWT_SECRET,
+        { expiresIn: '1h' }
+      );
+      const res = await fetch(`${serverInfo.url}/api/medicines`, {
+        headers: { Authorization: `Bearer ${legacyToken}` }
+      });
+      assert.strictEqual(res.status, 401);
+    });
+
+    it('should classify topical/eye-drop liquid medicines as blue external etiket (Permenkes 73)', async () => {
+      const medInsert = db.prepare(`
+        INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location)
+        VALUES ('MED-EYE-01', 'Rohto Tetes Mata Steril 7ml', 'cair', 'Botol', 10, 5, 'Rak D-01')
+      `).run();
+      const medId = medInsert.lastInsertRowid;
+      db.prepare(`
+        INSERT INTO medicine_units (medicine_id, unit_name, conversion_ratio, is_base_unit)
+        VALUES (?, 'Botol', 1, 1)
+      `).run(medId);
+      db.prepare(`
+        INSERT INTO medicine_batches (medicine_id, batch_number, expired_date, stock_qty, rack_location)
+        VALUES (?, 'BCH-EYE-01', '2028-12-31', 10, 'Rak D-01')
+      `).run(medId);
+
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          items: [{ medicine_id: medId, unit_selected: 'Botol', quantity_input: 1, dosage_instruction: '2x1 Tetes' }]
+        })
+      });
+      assert.strictEqual(rxRes.status, 201);
+      const rxId = (await rxRes.json()).data.id;
+
+      const etiketRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/etiket`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(etiketRes.status, 200);
+      const etiketBody = await etiketRes.json();
+      assert.strictEqual(etiketBody.data[0].isExternal, true);
+      assert.strictEqual(etiketBody.data[0].etiketType, 'blue');
+    });
+
+    it('should reject cancelling a completed prescription and preserve schema migration v2 indexes', async () => {
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          items: [{ medicine_id: 1, unit_selected: 'Butir', quantity_input: 2, dosage_instruction: '3x1' }]
+        })
+      });
+      const rxId = (await rxRes.json()).data.id;
+
+      const dispenseRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/dispense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(dispenseRes.status, 200);
+
+      const cancelRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' },
+        body: JSON.stringify({ status: 'cancelled', cancellation_reason: 'Uji tolak pembatalan setelah selesai' })
+      });
+      assert.strictEqual(cancelRes.status, 400);
+      const persisted = db.prepare('SELECT status FROM prescriptions WHERE id = ?').get(rxId);
+      assert.strictEqual(persisted.status, 'completed');
+
+      const userVersion = db.pragma('user_version', { simple: true });
+      assert.strictEqual(userVersion, 2);
+      const fefoIdx = db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_batches_med_active_fefo'"
+      ).get();
+      assert.ok(fefoIdx, 'Partial FEFO covering index must exist after migration v2');
     });
   });
 });

@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Pill, Search, Check } from 'lucide-react';
 import { formatRackLabel } from '../../utils/brandConfig';
+import { usePagination } from '../../hooks/usePagination';
 import PaginationBar from '../ui/PaginationBar';
 
 const CATEGORY_OPTIONS = [
@@ -27,15 +28,20 @@ export default function MedicineCatalogPicker({
   searchPlaceholder = 'Cari nama obat, kode, atau rak...',
   pageSize = 10
 }) {
-  const [currentPage, setCurrentPage] = useState(1);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedMeds
+  } = usePagination(medicines, pageSize);
 
-  const totalPages = Math.max(1, Math.ceil(medicines.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedMeds = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return medicines.slice(start, start + pageSize);
-  }, [medicines, safePage, pageSize]);
+  const selectedItemsMap = useMemo(() => {
+    const map = new Map();
+    for (const item of selectedItems) {
+      map.set(item.medicine_id, item);
+    }
+    return map;
+  }, [selectedItems]);
 
   return (
     <div className="space-y-2.5 sm:space-y-3">
@@ -111,7 +117,7 @@ export default function MedicineCatalogPicker({
         ) : (
           paginatedMeds.map((med) => {
             const contra = isContraindicated ? isContraindicated(med) : false;
-            const selectedItem = selectedItems.find((i) => i.medicine_id === med.id);
+            const selectedItem = selectedItemsMap.get(med.id);
             const isOutOfStock = (med.total_stock ?? 0) <= 0;
             const isLowStock = !isOutOfStock && med.total_stock <= (med.min_stock_alert || 10);
 

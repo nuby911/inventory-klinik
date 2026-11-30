@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, ReceiptText, Tag, Scissors } from 'lucide-react';
-import { formatDateID, formatDateTimeWIB } from '../../utils/dateUtils';
-import { BRAND, formatDoctorDisplay } from '../../utils/brandConfig';
-import { calculateAge } from '../../utils/clinicalUtils';
+import { formatDateID, formatDateTimeWIB, formatExpiryShort } from '../../utils/dateUtils';
+import { BRAND, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import { calculateAge, isOtcPrescription } from '../../utils/clinicalUtils';
 import Modal from '../ui/Modal';
 
 const GENERIC_DEFAULT_NOTES = new Set([
@@ -15,17 +15,7 @@ const GENERIC_DEFAULT_NOTES = new Set([
 
 function formatPharmacistName(name) {
   const cleaned = (name || '').trim();
-  if (!cleaned || /^apoteker$/i.test(cleaned)) return 'Apoteker Jaga';
-  return cleaned;
-}
-
-function formatExpiryShort(dateStr) {
-  if (!dateStr || dateStr === '-') return '-';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    const [y, m, d] = dateStr.split('-');
-    return `${d}/${m}/${y}`;
-  }
-  return formatDateID(dateStr);
+  return !cleaned || /^apoteker$/i.test(cleaned) ? 'Apoteker Jaga' : cleaned;
 }
 
 function hasCustomNote(note) {
@@ -53,12 +43,7 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
   }
 
   const head = items[0];
-  const isOtc =
-    Boolean(head.isOtc) ||
-    head.prescriptionType === 'otc' ||
-    head.prescriptionCode?.startsWith('APT-') ||
-    head.medicalRecordNumber === 'UMUM' ||
-    head.medicalRecordNumber === '-';
+  const isOtc = isOtcPrescription(head);
 
   const patientAge = !isOtc && head.patientDateOfBirth ? calculateAge(head.patientDateOfBirth) : null;
   const patientSuffix = [
@@ -259,7 +244,6 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
     <div className={`thermal-labels-wrap mx-auto space-y-4 print:space-y-3 ${previewWidth}`}>
       {items.map((item, idx) => {
         const isBlue = Boolean(item.isExternal);
-        const pharmName = formatPharmacistName(item.pharmacistSign);
         return (
           <div key={item.itemId ?? `${item.medicineName}-${idx}`} className="break-inside-avoid">
             <div
@@ -338,7 +322,7 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
                   ED: <strong className="tabular-nums">{formatExpiryShort(item.expiredDate)}</strong>
                 </span>
                 <span className="w-full text-center font-bold text-slate-950 pt-0.5">
-                  {/^apoteker/i.test(pharmName) ? pharmName : `Apoteker: ${pharmName}`}
+                  {formatPharmacistDisplay(item.pharmacistSign)}
                 </span>
               </div>
             </div>

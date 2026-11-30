@@ -18,7 +18,9 @@ import { useAuth } from '../../context/useAuth';
 import { useSocket } from '../../context/useSocket';
 import { timeAgo, formatTimeWIB } from '../../utils/dateUtils';
 import { formatRackLabel, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import { isOtcPrescription } from '../../utils/clinicalUtils';
 import { PrescriptionStatusBadge, StockStatusBadge } from '../ui/StatusBadge';
+import KpiCard from '../ui/KpiCard';
 
 export default function DashboardAnalytics({ setActiveSubTab }) {
   const { currentUser } = useAuth();
@@ -86,12 +88,14 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
   // Real-time synchronization for dashboard with debounce to prevent fetch storms
   useEffect(() => {
     if (!socket) return;
+    let active = true;
     let debounceTimer = null;
     const handleRefresh = () => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         loadDashboardData()
           .then((result) => {
+            if (!active) return;
             setPrescriptions(result.prescriptions);
             setMedicines(result.medicines);
             setExpiringBatches(result.expiringBatches);
@@ -106,6 +110,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
     socket.on('stock:updated', handleRefresh);
 
     return () => {
+      active = false;
       clearTimeout(debounceTimer);
       socket.off('prescription:new', handleRefresh);
       socket.off('prescription:status_changed', handleRefresh);
@@ -115,12 +120,21 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
   }, [socket, loadDashboardData]);
 
   const metrics = useMemo(() => {
-    const pending = prescriptions.filter((p) => p.status === 'pending').length;
-    const preparing = prescriptions.filter((p) => p.status === 'preparing').length;
-    const completed = prescriptions.filter((p) => p.status === 'completed').length;
+    let pending = 0;
+    let preparing = 0;
+    let completed = 0;
+    for (const p of prescriptions) {
+      if (p.status === 'pending') pending++;
+      else if (p.status === 'preparing') preparing++;
+      else if (p.status === 'completed') completed++;
+    }
 
-    const lowStock = medicines.filter((m) => m.stockStatus === 'Kritis' || m.stockStatus === 'Habis');
-    const warningStock = medicines.filter((m) => m.stockStatus === 'Menipis');
+    const lowStock = [];
+    const warningStock = [];
+    for (const m of medicines) {
+      if (m.stockStatus === 'Kritis' || m.stockStatus === 'Habis') lowStock.push(m);
+      else if (m.stockStatus === 'Menipis') warningStock.push(m);
+    }
 
     return {
       pending,
@@ -230,79 +244,35 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
 
       {/* 4 Kartu Metrik Utama */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Resep Menunggu</span>
-            <Clock className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-          </div>
-          <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-              {metrics.pending}
-            </span>
-            <span className="text-xs sm:text-sm text-slate-600">resep</span>
-          </div>
-          <p className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-slate-600 truncate">
-            Sedang diracik: <span className="font-semibold text-slate-800 tabular-nums">{metrics.preparing}</span>
-          </p>
-        </div>
-
-        <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Sedang Diracik</span>
-            <FlaskConical className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-          </div>
-          <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-              {metrics.preparing}
-            </span>
-            <span className="text-xs sm:text-sm text-slate-600">resep</span>
-          </div>
-          <p className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-slate-600 leading-snug truncate">
-            Dalam penyiapan farmasi
-          </p>
-        </div>
-
-        <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Selesai Diserahkan</span>
-            <PackageCheck className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-          </div>
-          <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-              {metrics.completed}
-            </span>
-            <span className="text-xs sm:text-sm text-slate-600">resep</span>
-          </div>
-          <p className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-slate-600 leading-snug truncate">
-            Resep selesai dilayani
-          </p>
-        </div>
-
-        <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate inline-flex items-center gap-1.5">
-              {metrics.lowStockCount > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-              )}
-              <span>Stok Kritis / ED</span>
-            </span>
-            <AlertTriangle
-              className={`w-4 h-4 shrink-0 ${
-                metrics.lowStockCount > 0 ? 'text-amber-600' : 'text-slate-500'
-              }`}
-              aria-hidden="true"
-            />
-          </div>
-          <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-              {metrics.lowStockCount}
-            </span>
-            <span className="text-xs sm:text-sm text-slate-600 truncate">stok kritis</span>
-          </div>
-          <p className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-slate-600 leading-snug truncate">
-            <span className="tabular-nums font-semibold text-slate-800">{expiringBatches.length}</span> batch mendekati ED
-          </p>
-        </div>
+        <KpiCard
+          label="Resep Menunggu"
+          value={metrics.pending}
+          unit="resep"
+          subtext={`Sedang diracik: ${metrics.preparing}`}
+          icon={Clock}
+        />
+        <KpiCard
+          label="Sedang Diracik"
+          value={metrics.preparing}
+          unit="resep"
+          subtext="Dalam penyiapan farmasi"
+          icon={FlaskConical}
+        />
+        <KpiCard
+          label="Selesai Diserahkan"
+          value={metrics.completed}
+          unit="resep"
+          subtext="Resep selesai dilayani"
+          icon={PackageCheck}
+        />
+        <KpiCard
+          label="Stok Kritis / ED"
+          value={metrics.lowStockCount}
+          unit="stok kritis"
+          subtext={`${expiringBatches.length} batch mendekati ED`}
+          icon={AlertTriangle}
+          alertTone={metrics.lowStockCount > 0 ? 'amber' : null}
+        />
       </div>
 
       {/* Grid Utama: Tabel Resep + Panel Peringatan Ringkas (items-start prevents panel-void) */}
@@ -377,11 +347,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
                 {/* Mobile Card View */}
                 <div className="divide-y divide-slate-200 sm:hidden">
                   {filteredPrescriptions.map((rx) => {
-                    const isOtc =
-                      rx.doctor_role === 'apoteker' ||
-                      rx.prescription_type === 'otc' ||
-                      rx.prescription_code?.startsWith('APT-') ||
-                      rx.medical_record_number === 'UMUM';
+                    const isOtc = isOtcPrescription(rx);
                     const prescriberLabel = isOtc
                       ? formatPharmacistDisplay(rx.doctor_name)
                       : formatDoctorDisplay(rx.doctor_name);
@@ -439,11 +405,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-800">
                       {filteredPrescriptions.map((rx) => {
-                        const isOtc =
-                          rx.doctor_role === 'apoteker' ||
-                          rx.prescription_type === 'otc' ||
-                          rx.prescription_code?.startsWith('APT-') ||
-                          rx.medical_record_number === 'UMUM';
+                        const isOtc = isOtcPrescription(rx);
                         const prescriberLabel = isOtc
                           ? formatPharmacistDisplay(rx.doctor_name)
                           : formatDoctorDisplay(rx.doctor_name);
@@ -579,7 +541,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
                 </div>
               ) : (
                 expiringBatches.slice(0, 4).map((b) => {
-                  const isExpired = b.daysUntilExpiry <= 0;
+                  const isExpired = b.daysUntilExpiry < 0;
                   return (
                     <div
                       key={b.id || `${b.batch_number}-${b.expired_date}`}
@@ -597,7 +559,11 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
                             isExpired || b.daysUntilExpiry <= 30 ? 'text-rose-700' : 'text-amber-800'
                           }`}
                         >
-                          {isExpired ? 'Kedaluwarsa' : `${b.daysUntilExpiry} hari`}
+                          {isExpired
+                            ? 'Kedaluwarsa'
+                            : b.daysUntilExpiry === 0
+                            ? 'ED Hari Ini'
+                            : `${b.daysUntilExpiry} hari`}
                         </div>
                         <div className="text-xs text-slate-600 font-mono tabular-nums">
                           {b.expired_date}

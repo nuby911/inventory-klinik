@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 
 export function usePrescriptionCart(defaultDosage = '3 x 1 Tablet Sesudah Makan') {
   const [items, setItems] = useState([]);
@@ -122,14 +122,17 @@ export function usePrescriptionCart(defaultDosage = '3 x 1 Tablet Sesudah Makan'
     setItems([]);
   }, []);
 
-  return {
-    items,
-    addMedicine,
-    changeQty,
-    setQty,
-    changeUnit,
-    updateSigna,
-    removeItem,
-    resetCart
-  };
+  return useMemo(
+    () => ({
+      items,
+      addMedicine,
+      changeQty,
+      setQty,
+      changeUnit,
+      updateSigna,
+      removeItem,
+      resetCart
+    }),
+    [items, addMedicine, changeQty, setQty, changeUnit, updateSigna, removeItem, resetCart]
+  );
 }

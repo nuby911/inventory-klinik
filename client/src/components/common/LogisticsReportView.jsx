@@ -16,13 +16,43 @@ import {
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
 import { getCurrentLocalDateString, formatDateTimeWIB } from '../../utils/dateUtils';
-import { formatRackLabel } from '../../utils/brandConfig';
+import {
+  BRAND,
+  REPORT_PERIOD_OPTIONS,
+  formatReportPeriodLabel,
+  formatRackLabel,
+  exportToCsv
+} from '../../utils/brandConfig';
+import { usePagination } from '../../hooks/usePagination';
+import { usePrintMode } from '../../hooks/usePrintMode';
 import { StockStatusBadge } from '../ui/StatusBadge';
+import KpiCard from '../ui/KpiCard';
 import FeedbackBanner from '../ui/FeedbackBanner';
 import PaginationBar from '../ui/PaginationBar';
 import OfficialLogisticsPrintSheet from './OfficialLogisticsPrintSheet';
 
 const PAGE_SIZE = 15;
+const EMPTY_METRICS = {
+  totalMedicines: 0,
+  totalSellableUnits: 0,
+  outOfStockCount: 0,
+  criticalStockCount: 0,
+  lowStockCount: 0,
+  reorderNeededCount: 0,
+  nearExpiryBatchCount: 0,
+  expiredBatchCount: 0,
+  expiredStockUnits: 0,
+  receivedBatchCount: 0,
+  receivedUnitsTotal: 0,
+  dispensedUnitsTotal: 0,
+  dispensedEventsCount: 0
+};
+
+const STOCK_FILTER_TABS = [
+  { id: 'all', label: 'Semua' },
+  { id: 'reorder', label: 'Perlu Order' },
+  { id: 'active_movement', label: 'Ada Keluar' }
+];
 
 export default function LogisticsReportView() {
   const { currentUser } = useAuth();
@@ -33,15 +63,12 @@ export default function LogisticsReportView() {
   const [refreshing, setRefreshing] = useState(false);
   const [reportData, setReportData] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'reorder' | 'active_movement'
-  const [currentPage, setCurrentPage] = useState(1);
+  const [stockFilter, setStockFilter] = useState('all');
   const [errorMessage, setErrorMessage] = useState(null);
+  const { isPrinting, triggerPrint } = usePrintMode();
 
   const loadReport = useCallback(async (targetPeriod, targetDate) => {
-    const res = await api.getLogisticsReport({
-      period: targetPeriod,
-      date: targetDate
-    });
+    const res = await api.getLogisticsReport({ period: targetPeriod, date: targetDate });
     return res?.data || null;
   }, []);
 
@@ -80,30 +107,7 @@ export default function LogisticsReportView() {
     }
   }, [loadReport, period, selectedDate]);
 
-  // Activate formal monochrome A4 print portal while active
-  useEffect(() => {
-    document.body.classList.add('printing-report');
-    return () => {
-      document.body.classList.remove('printing-report');
-    };
-  }, []);
-
-  const metrics = reportData?.metrics || {
-    totalMedicines: 0,
-    totalSellableUnits: 0,
-    outOfStockCount: 0,
-    criticalStockCount: 0,
-    lowStockCount: 0,
-    reorderNeededCount: 0,
-    nearExpiryBatchCount: 0,
-    expiredBatchCount: 0,
-    expiredStockUnits: 0,
-    receivedBatchCount: 0,
-    receivedUnitsTotal: 0,
-    dispensedUnitsTotal: 0,
-    dispensedEventsCount: 0
-  };
-
+  const metrics = reportData?.metrics || EMPTY_METRICS;
   const signatories = reportData?.signatories || {};
   const reorderList = useMemo(() => reportData?.reorderList || [], [reportData]);
   const receivedBatches = useMemo(() => reportData?.receivedBatches || [], [reportData]);
@@ -125,39 +129,20 @@ export default function LogisticsReportView() {
     });
   }, [inventoryMovement, searchQuery, stockFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredMovement.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedMovement = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredMovement.slice(start, start + PAGE_SIZE);
-  }, [filteredMovement, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedMovement
+  } = usePagination(filteredMovement, PAGE_SIZE);
 
-  const getPeriodLabel = () => {
-    if (period === 'daily') return `Harian (${selectedDate})`;
-    if (period === 'weekly') return `Mingguan (7 Hari s.d. ${selectedDate})`;
-    if (period === 'monthly') return `Bulanan (${selectedDate.slice(0, 7)})`;
-    return 'Semua Data';
-  };
+  const periodLabel = formatReportPeriodLabel(period, selectedDate);
 
   const handleExportCSV = () => {
     if (!inventoryMovement.length) {
       setErrorMessage('Tidak ada data inventori untuk diekspor.');
       return;
     }
-
-    const sanitizeCSV = (val) => {
-      if (val === null || val === undefined || val === '') return '-';
-      const withoutControl = Array.from(String(val))
-        .filter((ch) => {
-          const code = ch.charCodeAt(0);
-          return code >= 32 || code === 9 || code === 10 || code === 13;
-        })
-        .join('');
-      const cleaned = withoutControl.replace(/[\r\n]+/g, ' ').trim();
-      if (!cleaned || cleaned === '-') return '-';
-      const guarded = /^[=+\-@|]/.test(cleaned) ? `'${cleaned}` : cleaned;
-      return guarded.replace(/"/g, '""');
-    };
 
     const headers = [
       'No',
@@ -174,47 +159,28 @@ export default function LogisticsReportView() {
       'Saran Order',
       'Rincian Kemasan'
     ];
-
     const rows = inventoryMovement.map((m, idx) => [
       idx + 1,
-      `"${sanitizeCSV(m.code)}"`,
-      `"${sanitizeCSV(m.name)}"`,
-      `"${sanitizeCSV(m.category)}"`,
-      `"${sanitizeCSV(formatRackLabel(m.rack_location))}"`,
-      `"${sanitizeCSV(m.base_unit)}"`,
+      m.code,
+      m.name,
+      m.category,
+      formatRackLabel(m.rack_location),
+      m.base_unit,
       m.dispensed_in_period || 0,
       m.sellable_stock || 0,
       m.expired_stock || 0,
       m.min_stock_alert || 0,
-      `"${sanitizeCSV(m.stockStatus)}"`,
+      m.stockStatus,
       m.recommendedOrderQty || 0,
-      `"${sanitizeCSV(m.breakdownText)}"`
+      m.breakdownText
     ]);
 
-    const csvBody = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = `Laporan_Logistik_Klinik_El_Medika_${period}_${selectedDate}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    exportToCsv(`${BRAND.logisticsCsvPrefix}_${period}_${selectedDate}.csv`, headers, rows);
   };
-
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const periodOptions = [
-    { id: 'daily', label: 'Harian', shortLabel: 'Harian' },
-    { id: 'weekly', label: 'Mingguan', shortLabel: 'Minggu' },
-    { id: 'monthly', label: 'Bulanan', shortLabel: 'Bulan' },
-    { id: 'all', label: 'Semua Periode', shortLabel: 'Semua' }
-  ];
 
   const totalExpiryAlerts = (metrics.nearExpiryBatchCount || 0) + (metrics.expiredBatchCount || 0);
+  const expiryAlertTone =
+    metrics.expiredBatchCount > 0 ? 'rose' : totalExpiryAlerts > 0 ? 'amber' : null;
 
   return (
     <div className="space-y-3.5 sm:space-y-6 pb-8">
@@ -223,8 +189,7 @@ export default function LogisticsReportView() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
           <div className="lg:hidden flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-600 truncate">
-              Periode:{' '}
-              <strong className="font-bold text-[#0f3d6b]">{getPeriodLabel()}</strong>
+              Periode: <strong className="font-bold text-[#0f3d6b]">{periodLabel}</strong>
             </span>
           </div>
 
@@ -234,14 +199,14 @@ export default function LogisticsReportView() {
             </h2>
             <p className="text-sm text-slate-600 mt-0.5">
               Rekap pengadaan stok, batch masuk, audit kedaluwarsa (FEFO), &amp; posisi rak periode:{' '}
-              <span className="font-semibold text-[#155ea3]">{getPeriodLabel()}</span>
+              <span className="font-semibold text-[#155ea3]">{periodLabel}</span>
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto shrink-0">
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={triggerPrint}
               className="justify-center inline-flex items-center gap-1.5 sm:gap-2 min-h-[42px] sm:min-h-[40px] px-3 sm:px-4 py-2 rounded-xl bg-white border border-[#155ea3] text-[#155ea3] hover:bg-blue-50 text-xs sm:text-sm font-semibold shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -266,7 +231,7 @@ export default function LogisticsReportView() {
             role="group"
             aria-label="Pilih periode laporan logistik"
           >
-            {periodOptions.map((opt) => {
+            {REPORT_PERIOD_OPTIONS.map((opt) => {
               const active = period === opt.id;
               return (
                 <button
@@ -334,119 +299,42 @@ export default function LogisticsReportView() {
         </div>
       )}
 
-      {/* 4 Summary KPI Cards (2x2 on mobile, 4-col on desktop) */}
+      {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
-              Master Obat
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                {metrics.totalMedicines}
-              </span>
-              <span className="text-xs text-slate-500">sediaan</span>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
-              {(metrics.totalSellableUnits || 0).toLocaleString('id-ID')} unit layak jual
-            </p>
-          </div>
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-            <Boxes className="w-4 h-4" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
-              {metrics.reorderNeededCount > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-              )}
-              <span className="truncate">Perlu Pengadaan</span>
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                {metrics.reorderNeededCount}
-              </span>
-              <span className="text-xs text-slate-500">obat</span>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
-              {metrics.outOfStockCount} habis · {metrics.criticalStockCount} kritis · {metrics.lowStockCount} tipis
-            </p>
-          </div>
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-            <AlertTriangle
-              className={`w-4 h-4 ${metrics.reorderNeededCount > 0 ? 'text-amber-600' : 'text-slate-600'}`}
-              aria-hidden="true"
-            />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
-              {totalExpiryAlerts > 0 && (
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    metrics.expiredBatchCount > 0 ? 'bg-rose-500' : 'bg-amber-500'
-                  }`}
-                  aria-hidden="true"
-                />
-              )}
-              <span className="truncate">Peringatan ED</span>
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                {totalExpiryAlerts}
-              </span>
-              <span className="text-xs text-slate-500">batch</span>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
-              {metrics.nearExpiryBatchCount} ED ≤60h · {metrics.expiredBatchCount} karantina
-            </p>
-          </div>
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-            <CalendarClock
-              className={`w-4 h-4 ${
-                metrics.expiredBatchCount > 0
-                  ? 'text-rose-600'
-                  : totalExpiryAlerts > 0
-                  ? 'text-amber-600'
-                  : 'text-slate-600'
-              }`}
-              aria-hidden="true"
-            />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
-              Mutasi Periode
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                {metrics.receivedBatchCount}
-              </span>
-              <span className="text-xs text-slate-500">batch masuk</span>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
-              Keluar FEFO:{' '}
-              <strong className="text-slate-800">
-                {(metrics.dispensedUnitsTotal || 0).toLocaleString('id-ID')}
-              </strong>{' '}
-              unit
-            </p>
-          </div>
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-            <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
-          </div>
-        </div>
+        <KpiCard
+          label="Master Obat"
+          value={metrics.totalMedicines}
+          unit="sediaan"
+          subtext={`${(metrics.totalSellableUnits || 0).toLocaleString('id-ID')} unit layak jual`}
+          icon={Boxes}
+        />
+        <KpiCard
+          label="Perlu Pengadaan"
+          value={metrics.reorderNeededCount}
+          unit="obat"
+          subtext={`${metrics.outOfStockCount} habis · ${metrics.criticalStockCount} kritis · ${metrics.lowStockCount} tipis`}
+          icon={AlertTriangle}
+          alertTone={metrics.reorderNeededCount > 0 ? 'amber' : null}
+        />
+        <KpiCard
+          label="Peringatan ED"
+          value={totalExpiryAlerts}
+          unit="batch"
+          subtext={`${metrics.nearExpiryBatchCount} ED ≤60h · ${metrics.expiredBatchCount} karantina`}
+          icon={CalendarClock}
+          alertTone={expiryAlertTone}
+        />
+        <KpiCard
+          label="Mutasi Periode"
+          value={metrics.receivedBatchCount}
+          unit="batch masuk"
+          subtext={`Keluar FEFO: ${(metrics.dispensedUnitsTotal || 0).toLocaleString('id-ID')} unit`}
+          icon={ArrowLeftRight}
+        />
       </div>
 
       {/* Section I & III: Reorder List & Expiry Audit */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-6 items-start">
-        {/* Bagian I: Daftar Obat Perlu Pengadaan (Reorder) */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2 min-w-0">
@@ -499,7 +387,6 @@ export default function LogisticsReportView() {
           )}
         </div>
 
-        {/* Bagian III: Audit Kedaluwarsa & Karantina (FEFO) */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2 min-w-0">
@@ -595,13 +482,18 @@ export default function LogisticsReportView() {
           </span>
         </div>
 
+        {reportData?.receivedTruncated && (
+          <div className="text-xs text-amber-900 bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-2">
+            Menampilkan 500 penerimaan batch terbaru (total {metrics.receivedBatchCount} batch pada periode). Ringkasan jumlah unit tetap akurat.
+          </div>
+        )}
+
         {receivedBatches.length === 0 ? (
           <div className="py-8 text-center text-slate-600 text-sm">
-            Belum ada penerimaan batch masuk pada periode {getPeriodLabel()}.
+            Belum ada penerimaan batch masuk pada periode {periodLabel}.
           </div>
         ) : (
           <>
-            {/* Mobile Cards */}
             <div className="divide-y divide-slate-200 sm:hidden">
               {receivedBatches.map((b) => (
                 <div key={b.id} className="py-3 space-y-1.5">
@@ -627,7 +519,6 @@ export default function LogisticsReportView() {
               ))}
             </div>
 
-            {/* Desktop Table */}
             <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-left text-sm border-collapse">
                 <thead>
@@ -696,11 +587,7 @@ export default function LogisticsReportView() {
               role="group"
               aria-label="Filter posisi stok"
             >
-              {[
-                { id: 'all', label: 'Semua' },
-                { id: 'reorder', label: 'Perlu Order' },
-                { id: 'active_movement', label: 'Ada Keluar' }
-              ].map((tab) => {
+              {STOCK_FILTER_TABS.map((tab) => {
                 const active = stockFilter === tab.id;
                 return (
                   <button
@@ -846,12 +733,13 @@ export default function LogisticsReportView() {
         </div>
       </div>
 
-      {/* Dedicated Monochrome A4 Formal Logistics Print Document Portal */}
-      {typeof document !== 'undefined' &&
+      {/* Lazy-mounted Monochrome A4 Formal Logistics Print Document Portal */}
+      {isPrinting &&
+        typeof document !== 'undefined' &&
         createPortal(
           <div id="report-print-root" aria-hidden="true">
             <OfficialLogisticsPrintSheet
-              periodLabel={getPeriodLabel()}
+              periodLabel={periodLabel}
               currentUser={currentUser}
               metrics={metrics}
               reorderList={reorderList}

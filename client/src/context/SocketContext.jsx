@@ -1,12 +1,40 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './useAuth';
-import { SocketContext } from './useSocket';
+import { SocketContext, SocketAlertContext } from './useSocket';
 import { formatTimeWIB } from '../utils/dateUtils';
+import { isOtcPrescription } from '../utils/clinicalUtils';
+
+let sharedAudioCtx = null;
+function playNotificationTone() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, sharedAudioCtx.currentTime);
+    gain.gain.setValueAtTime(0.15, sharedAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.6);
+    osc.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
+    osc.start();
+    osc.stop(sharedAudioCtx.currentTime + 0.6);
+  } catch {
+    // Browser autoplay policy blocked audio before user gesture
+  }
+}
 
 export function SocketProvider({ children }) {
   const { currentUser } = useAuth();
   const token = currentUser?.token || null;
+  const role = currentUser?.role || null;
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [incomingAlert, setIncomingAlert] = useState(null);
@@ -14,11 +42,7 @@ export function SocketProvider({ children }) {
   useEffect(() => {
     if (!token) return undefined;
 
-    const socketUrl =
-      import.meta.env.VITE_WS_URL ||
-      (window.location.port === '5173' || window.location.port === '3000'
-        ? `${window.location.protocol}//${window.location.hostname}:5000`
-        : window.location.origin);
+    const socketUrl = import.meta.env.VITE_WS_URL || window.location.origin;
 
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
@@ -38,11 +62,9 @@ export function SocketProvider({ children }) {
     });
 
     socketInstance.on('prescription:new', (newRx) => {
-      const isOtc =
-        newRx?.prescription_type === 'otc' ||
-        newRx?.doctor_role === 'apoteker' ||
-        newRx?.prescription_code?.startsWith('APT-') ||
-        newRx?.medical_record_number === 'UMUM';
+      // Only pharmacy staff need incoming queue alert chime & toast (doctors authored the prescription)
+      if (role !== 'apoteker') return;
+      const isOtc = isOtcPrescription(newRx);
 
       setIncomingAlert({
         type: 'prescription:new',
@@ -53,27 +75,7 @@ export function SocketProvider({ children }) {
         timestamp: formatTimeWIB(new Date())
       });
 
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          const audioCtx = new AudioCtx();
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
-          gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.onended = () => {
-            audioCtx.close().catch(() => {});
-          };
-          osc.start();
-          osc.stop(audioCtx.currentTime + 0.6);
-        }
-      } catch (e) {
-        console.log('Audio context play failed:', e);
-      }
+      playNotificationTone();
     });
 
     return () => {
@@ -82,17 +84,29 @@ export function SocketProvider({ children }) {
       setIsConnected(false);
       setIncomingAlert(null);
     };
-  }, [token]);
+  }, [token, role]);
 
-  const value = useMemo(
+  // Split stable socket connection from volatile notification banner state so alert dismissals
+  // only re-render TopBar and never cascade across MainApp or active portals.
+  const socketValue = useMemo(
     () => ({
       socket: token ? socket : null,
-      isConnected: token ? isConnected : false,
+      isConnected: token ? isConnected : false
+    }),
+    [token, socket, isConnected]
+  );
+
+  const alertValue = useMemo(
+    () => ({
       incomingAlert: token ? incomingAlert : null,
       setIncomingAlert
     }),
-    [token, socket, isConnected, incomingAlert]
+    [token, incomingAlert]
   );
 
-  return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>;
+  return (
+    <SocketContext.Provider value={socketValue}>
+      <SocketAlertContext.Provider value={alertValue}>{children}</SocketAlertContext.Provider>
+    </SocketContext.Provider>
+  );
 }

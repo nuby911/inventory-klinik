@@ -1,95 +1,104 @@
 const db = require('../config/database');
+const { CLINIC, getTodayWib } = require('../utils/clinicHelpers');
 
-/**
- * Convert quantity from selected unit to base unit
- */
+const stmtUnitByName = db.prepare(`
+  SELECT conversion_ratio, is_base_unit
+  FROM medicine_units
+  WHERE medicine_id = ? AND LOWER(unit_name) = LOWER(?)
+`);
+const stmtMedBaseUnit = db.prepare('SELECT base_unit FROM medicines WHERE id = ?');
+const stmtUnitsByMedId = db.prepare(`
+  SELECT unit_name, conversion_ratio, is_base_unit
+  FROM medicine_units
+  WHERE medicine_id = ?
+  ORDER BY conversion_ratio DESC
+`);
+const stmtActiveBatchesByMed = db.prepare(`
+  SELECT id, batch_number, expired_date, stock_qty, rack_location, distributor
+  FROM medicine_batches
+  WHERE medicine_id = ? AND stock_qty > 0 AND expired_date >= ?
+  ORDER BY expired_date ASC, id ASC
+`);
+const stmtRxForDispense = db.prepare(`
+  SELECT p.id, p.prescription_code, p.status, pt.name AS patient_name, pt.medical_record_number
+  FROM prescriptions p
+  JOIN patients pt ON p.patient_id = pt.id
+  WHERE p.id = ?
+`);
+const stmtRxItemsForDispense = db.prepare(`
+  SELECT pi.id, pi.medicine_id, pi.unit_selected, pi.quantity_input, pi.quantity_base_unit,
+         pi.dosage_instruction, m.name AS medicine_name, m.base_unit
+  FROM prescription_items pi
+  JOIN medicines m ON pi.medicine_id = m.id
+  WHERE pi.prescription_id = ?
+`);
+const stmtUpdateBatch = db.prepare(`
+  UPDATE medicine_batches SET stock_qty = stock_qty - ? WHERE id = ? AND stock_qty >= ?
+`);
+const stmtUpdateMed = db.prepare(`
+  UPDATE medicines SET total_stock = total_stock - ? WHERE id = ? AND total_stock >= ?
+`);
+const stmtInsertItemBatch = db.prepare(`
+  INSERT INTO prescription_item_batches
+  (prescription_item_id, batch_id, batch_number, expired_date, dispensed_qty, pharmacist_id, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+`);
+const stmtUpdateRxStatus = db.prepare(`
+  UPDATE prescriptions SET status = 'completed'
+  WHERE id = ? AND status IN ('pending', 'preparing')
+`);
+
 function convertToBaseUnit(medicineId, unitName, quantityInput) {
-  const unit = db.prepare(`
-    SELECT conversion_ratio, is_base_unit 
-    FROM medicine_units 
-    WHERE medicine_id = ? AND LOWER(unit_name) = LOWER(?)
-  `).get(medicineId, unitName);
-
+  const unit = stmtUnitByName.get(medicineId, unitName);
   if (!unit) {
-    // If unit not found, check if it's the base unit name directly
-    const med = db.prepare('SELECT base_unit FROM medicines WHERE id = ?').get(medicineId);
+    const med = stmtMedBaseUnit.get(medicineId);
     if (med && med.base_unit.toLowerCase() === unitName.toLowerCase()) {
       return Number(quantityInput);
     }
     throw new Error(`Satuan '${unitName}' tidak terdaftar untuk obat ID ${medicineId}`);
   }
-
   return Number(quantityInput) * unit.conversion_ratio;
 }
 
-/**
- * Format total base units into multi-level human readable breakdown from pre-fetched units
- */
 function formatMultiUnitBreakdownFromUnits(units, baseUnit, totalStockBaseUnit) {
   if (!units || units.length === 0) {
     return `${totalStockBaseUnit} ${baseUnit || 'Unit'}`;
   }
-
   if (totalStockBaseUnit === 0) {
-    const smallestUnit = units.find(u => u.is_base_unit) || units[units.length - 1];
+    const smallestUnit = units.find((u) => u.is_base_unit) || units[units.length - 1];
     return `0 ${smallestUnit.unit_name}`;
   }
 
   let remaining = totalStockBaseUnit;
   const parts = [];
-
   for (const u of units) {
     if (u.conversion_ratio > 1) {
       const count = Math.floor(remaining / u.conversion_ratio);
-      if (count > 0) {
-        parts.push(`${count} ${u.unit_name}`);
-      }
-      remaining = remaining % u.conversion_ratio;
-    } else {
-      if (remaining > 0 || parts.length === 0) {
-        parts.push(`${remaining} ${u.unit_name}`);
-      }
+      if (count > 0) parts.push(`${count} ${u.unit_name}`);
+      remaining %= u.conversion_ratio;
+    } else if (remaining > 0 || parts.length === 0) {
+      parts.push(`${remaining} ${u.unit_name}`);
     }
   }
-
   return parts.length > 0 ? parts.join(', ') : `0 ${units[units.length - 1].unit_name}`;
 }
 
-/**
- * Format total base units into multi-level human readable breakdown (e.g. "14 Box, 3 Strip, 6 Butir")
- */
 function formatMultiUnitBreakdown(medicineId, totalStockBaseUnit, prefetchedUnits = null) {
-  const units = prefetchedUnits || db.prepare(`
-    SELECT unit_name, conversion_ratio, is_base_unit 
-    FROM medicine_units 
-    WHERE medicine_id = ? 
-    ORDER BY conversion_ratio DESC
-  `).all(medicineId);
-
-  const med = units.length === 0 ? db.prepare('SELECT base_unit FROM medicines WHERE id = ?').get(medicineId) : null;
+  const units = prefetchedUnits || stmtUnitsByMedId.all(medicineId);
+  const med = units.length === 0 ? stmtMedBaseUnit.get(medicineId) : null;
   return formatMultiUnitBreakdownFromUnits(units, med ? med.base_unit : null, totalStockBaseUnit);
 }
 
-/**
- * Preview FEFO batch allocation without committing changes
- */
-function previewFEFOAllocation(medicineId, requiredBaseQty, simulatedBatchStock = null) {
-  const batches = db.prepare(`
-    SELECT id, batch_number, expired_date, stock_qty, rack_location, distributor
-    FROM medicine_batches
-    WHERE medicine_id = ? AND stock_qty > 0 AND date(expired_date) >= date('now', '+7 hours')
-    ORDER BY date(expired_date) ASC, id ASC
-  `).all(medicineId);
-
+function allocateFromBatchList(batches, requiredBaseQty, simulatedBatchStock = null) {
   let remainingNeeded = requiredBaseQty;
   const allocation = [];
 
   for (const batch of batches) {
     if (remainingNeeded <= 0) break;
-    const available = simulatedBatchStock && simulatedBatchStock.has(batch.id) 
-      ? simulatedBatchStock.get(batch.id) 
-      : batch.stock_qty;
-
+    const available =
+      simulatedBatchStock && simulatedBatchStock.has(batch.id)
+        ? simulatedBatchStock.get(batch.id)
+        : batch.stock_qty;
     if (available <= 0) continue;
 
     const taken = Math.min(available, remainingNeeded);
@@ -97,140 +106,103 @@ function previewFEFOAllocation(medicineId, requiredBaseQty, simulatedBatchStock 
       batchId: batch.id,
       batchNumber: batch.batch_number,
       expiredDate: batch.expired_date,
-      rackLocation: batch.rack_location || 'Rak Utama',
+      rackLocation: batch.rack_location || CLINIC.defaultRack,
       distributor: batch.distributor,
       availableQty: available,
       takeQty: taken,
       remainingBatchQty: available - taken
     });
 
-    if (simulatedBatchStock) {
-      simulatedBatchStock.set(batch.id, available - taken);
-    }
-
+    if (simulatedBatchStock) simulatedBatchStock.set(batch.id, available - taken);
     remainingNeeded -= taken;
   }
 
   const isFulfilled = remainingNeeded <= 0;
-  return {
-    isFulfilled,
-    requiredBaseQty,
-    deficit: isFulfilled ? 0 : remainingNeeded,
-    allocation
-  };
+  return { isFulfilled, requiredBaseQty, deficit: isFulfilled ? 0 : remainingNeeded, allocation };
 }
 
 /**
- * Execute FEFO deduction for a prescription with full BPOM Batch Traceability & ACID atomicity
+ * Preview FEFO batch allocation without committing changes (sargable via idx_batches_med_active_fefo)
+ */
+function previewFEFOAllocation(medicineId, requiredBaseQty, simulatedBatchStock = null) {
+  const batches = stmtActiveBatchesByMed.all(medicineId, getTodayWib());
+  return allocateFromBatchList(batches, requiredBaseQty, simulatedBatchStock);
+}
+
+/**
+ * Execute FEFO deduction for a prescription with full BPOM Batch Traceability & ACID atomicity.
+ * Uses .immediate() transaction + single IN(...) batch load to eliminate N+1 & SQLITE_BUSY lock upgrades.
  */
 function dispensePrescriptionFEFO(prescriptionId, pharmacistUserId = null) {
   const executeTransaction = db.transaction(() => {
-    const prescription = db.prepare(`
-      SELECT p.*, pt.name as patient_name, pt.medical_record_number
-      FROM prescriptions p
-      JOIN patients pt ON p.patient_id = pt.id
-      WHERE p.id = ?
-    `).get(prescriptionId);
-
-    if (!prescription) {
-      throw new Error('Resep tidak ditemukan');
-    }
-
-    if (prescription.status === 'completed') {
-      throw new Error('Resep ini sudah selesai diproses sebelumnya.');
-    }
-
-    if (prescription.status === 'cancelled') {
-      throw new Error('Resep ini telah dibatalkan dan tidak dapat diserahkan.');
-    }
-
+    const prescription = stmtRxForDispense.get(prescriptionId);
+    if (!prescription) throw new Error('Resep tidak ditemukan');
+    if (prescription.status === 'completed') throw new Error('Resep ini sudah selesai diproses sebelumnya.');
+    if (prescription.status === 'cancelled') throw new Error('Resep ini telah dibatalkan dan tidak dapat diserahkan.');
     if (prescription.status !== 'pending' && prescription.status !== 'preparing') {
       throw new Error(`Resep dengan status '${prescription.status}' tidak dapat diserahkan.`);
     }
 
-    const items = db.prepare(`
-      SELECT pi.*, m.name as medicine_name, m.base_unit, m.total_stock
-      FROM prescription_items pi
-      JOIN medicines m ON pi.medicine_id = m.id
-      WHERE pi.prescription_id = ?
-    `).all(prescriptionId);
+    const items = stmtRxItemsForDispense.all(prescriptionId);
+    if (items.length === 0) throw new Error('Resep tidak memiliki item obat untuk diserahkan.');
 
-    if (items.length === 0) {
-      throw new Error('Resep tidak memiliki item obat untuk diserahkan.');
+    // Batch-load all active non-expired batches for all medicines in this prescription in ONE query
+    const uniqueMedIds = [...new Set(items.map((it) => it.medicine_id))];
+    const placeholders = uniqueMedIds.map(() => '?').join(',');
+    const todayWib = getTodayWib();
+    const allBatches = db.prepare(`
+      SELECT id, medicine_id, batch_number, expired_date, stock_qty, rack_location, distributor
+      FROM medicine_batches
+      WHERE medicine_id IN (${placeholders}) AND stock_qty > 0 AND expired_date >= ?
+      ORDER BY expired_date ASC, id ASC
+    `).all(...uniqueMedIds, todayWib);
+
+    const batchesByMed = new Map();
+    for (const b of allBatches) {
+      if (!batchesByMed.has(b.medicine_id)) batchesByMed.set(b.medicine_id, []);
+      batchesByMed.get(b.medicine_id).push(b);
     }
 
-    // First pass: Calculate cumulative requirements across duplicate medicines
+    // Cumulative availability pre-check using already-loaded in-memory batches
     const totalNeededByMed = new Map();
     for (const item of items) {
-      const current = totalNeededByMed.get(item.medicine_id) || { name: item.medicine_name, base_unit: item.base_unit, qty: 0 };
-      current.qty += item.quantity_base_unit;
-      totalNeededByMed.set(item.medicine_id, current);
+      const cur = totalNeededByMed.get(item.medicine_id) || { name: item.medicine_name, base_unit: item.base_unit, qty: 0 };
+      cur.qty += item.quantity_base_unit;
+      totalNeededByMed.set(item.medicine_id, cur);
     }
-
     for (const [medId, need] of totalNeededByMed.entries()) {
-      const preview = previewFEFOAllocation(medId, need.qty);
-      if (!preview.isFulfilled) {
-        throw new Error(`Stok obat ${need.name} tidak mencukupi untuk memenuhi resep (Kurang ${preview.deficit} ${need.base_unit}).`);
+      const availableTotal = (batchesByMed.get(medId) || []).reduce((sum, b) => sum + b.stock_qty, 0);
+      if (availableTotal < need.qty) {
+        throw new Error(`Stok obat ${need.name} tidak mencukupi untuk memenuhi resep (Kurang ${need.qty - availableTotal} ${need.base_unit}).`);
       }
     }
 
-    // Precompiled Statements for High Performance & Race Condition Safety
-    const updateBatchStmt = db.prepare(`
-      UPDATE medicine_batches 
-      SET stock_qty = stock_qty - ? 
-      WHERE id = ? AND stock_qty >= ?
-    `);
-
-    const updateMedStmt = db.prepare(`
-      UPDATE medicines 
-      SET total_stock = total_stock - ? 
-      WHERE id = ? AND total_stock >= ?
-    `);
-
-    const insertItemBatchStmt = db.prepare(`
-      INSERT INTO prescription_item_batches 
-      (prescription_item_id, batch_id, batch_number, expired_date, dispensed_qty, pharmacist_id, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    const updateRxStatusStmt = db.prepare(`
-      UPDATE prescriptions 
-      SET status = 'completed'
-      WHERE id = ? AND status != 'completed' AND status != 'cancelled'
-    `);
-
+    const nowIso = new Date().toISOString();
     const dispensedDetails = [];
     const simulatedBatchStock = new Map();
 
     for (const item of items) {
-      const preview = previewFEFOAllocation(item.medicine_id, item.quantity_base_unit, simulatedBatchStock);
-
+      const preview = allocateFromBatchList(
+        batchesByMed.get(item.medicine_id) || [],
+        item.quantity_base_unit,
+        simulatedBatchStock
+      );
       if (!preview.isFulfilled) {
         throw new Error(`Stok batch untuk ${item.medicine_name} tidak mencukupi saat proses peracikan.`);
       }
 
       for (const alloc of preview.allocation) {
-        // Defensive deduction from batch (prevents negative stock)
-        const batchRes = updateBatchStmt.run(alloc.takeQty, alloc.batchId, alloc.takeQty);
-        if (batchRes.changes === 0) {
+        if (stmtUpdateBatch.run(alloc.takeQty, alloc.batchId, alloc.takeQty).changes === 0) {
           throw new Error(`Gagal memotong stok batch ${alloc.batchNumber}: stok telah berubah secara bersamaan.`);
         }
-
-        // Defensive deduction from total stock
-        const medRes = updateMedStmt.run(alloc.takeQty, item.medicine_id, alloc.takeQty);
-        if (medRes.changes === 0) {
-          throw new Error(`Gagal memotong stok master obat ${item.medicine_name}: stok master tidak mencukupi.`);
-        }
-
-        // Record permanent BPOM Batch Traceability
-        insertItemBatchStmt.run(
+        stmtInsertItemBatch.run(
           item.id,
           alloc.batchId,
           alloc.batchNumber,
           alloc.expiredDate,
           alloc.takeQty,
           pharmacistUserId || null,
-          new Date().toISOString()
+          nowIso
         );
       }
 
@@ -246,9 +218,14 @@ function dispensePrescriptionFEFO(prescriptionId, pharmacistUserId = null) {
       });
     }
 
-    // Update prescription status to completed (defensive atomicity against double-dispensing)
-    const statusUpdateRes = updateRxStatusStmt.run(prescriptionId);
-    if (statusUpdateRes.changes === 0) {
+    // Single UPDATE per distinct medicine (instead of per batch)
+    for (const [medId, need] of totalNeededByMed.entries()) {
+      if (stmtUpdateMed.run(need.qty, medId, need.qty).changes === 0) {
+        throw new Error(`Gagal memotong stok master obat ${need.name}: stok master tidak mencukupi.`);
+      }
+    }
+
+    if (stmtUpdateRxStatus.run(prescriptionId).changes === 0) {
       throw new Error('Resep ini sudah selesai diproses oleh apoteker lain atau telah dibatalkan.');
     }
 
@@ -261,7 +238,7 @@ function dispensePrescriptionFEFO(prescriptionId, pharmacistUserId = null) {
     };
   });
 
-  return executeTransaction();
+  return executeTransaction.immediate();
 }
 
 module.exports = {

@@ -15,13 +15,33 @@ import {
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
 import { getCurrentLocalDateString, formatDateTimeWIB } from '../../utils/dateUtils';
-import { BRAND, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import {
+  BRAND,
+  REPORT_PERIOD_OPTIONS,
+  formatReportPeriodLabel,
+  formatDoctorDisplay,
+  formatPharmacistDisplay,
+  exportToCsv
+} from '../../utils/brandConfig';
+import { isOtcPrescription } from '../../utils/clinicalUtils';
+import { usePagination } from '../../hooks/usePagination';
+import { usePrintMode } from '../../hooks/usePrintMode';
 import { PrescriptionStatusBadge } from '../ui/StatusBadge';
+import KpiCard from '../ui/KpiCard';
 import FeedbackBanner from '../ui/FeedbackBanner';
 import PaginationBar from '../ui/PaginationBar';
 import OfficialReportPrintSheet from './OfficialReportPrintSheet';
 
 const PAGE_SIZE = 15;
+const EMPTY_METRICS = {
+  totalPrescriptions: 0,
+  completedPrescriptions: 0,
+  preparingPrescriptions: 0,
+  pendingPrescriptions: 0,
+  cancelledPrescriptions: 0,
+  otcPrescriptions: 0,
+  completionRate: 0
+};
 
 export default function ReportRecapView() {
   const { currentUser } = useAuth();
@@ -32,14 +52,11 @@ export default function ReportRecapView() {
   const [refreshing, setRefreshing] = useState(false);
   const [reportData, setReportData] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
   const [errorMessage, setErrorMessage] = useState(null);
+  const { isPrinting, triggerPrint } = usePrintMode();
 
   const loadReport = useCallback(async (targetPeriod, targetDate) => {
-    const res = await api.getRecapReport({
-      period: targetPeriod,
-      date: targetDate
-    });
+    const res = await api.getRecapReport({ period: targetPeriod, date: targetDate });
     return res?.data || null;
   }, []);
 
@@ -78,22 +95,7 @@ export default function ReportRecapView() {
     }
   }, [loadReport, period, selectedDate]);
 
-  const metrics = reportData?.metrics || {
-    totalPrescriptions: 0,
-    completedPrescriptions: 0,
-    preparingPrescriptions: 0,
-    pendingPrescriptions: 0,
-    cancelledPrescriptions: 0,
-    otcPrescriptions: 0,
-    completionRate: 0
-  };
-
-  const isOtcReportRow = (p) =>
-    p.prescription_code?.startsWith('APT-') ||
-    p.prescription_type === 'otc' ||
-    p.doctor_role === 'apoteker' ||
-    p.medical_record_number === 'UMUM';
-
+  const metrics = reportData?.metrics || EMPTY_METRICS;
   const signatories = reportData?.signatories || {};
   const topMedicines = useMemo(() => reportData?.topMedicines || [], [reportData]);
   const dailyTrends = useMemo(() => reportData?.dailyTrends || [], [reportData]);
@@ -112,44 +114,25 @@ export default function ReportRecapView() {
     );
   }, [prescriptions, searchQuery]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedPrescriptions = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredPrescriptions.slice(start, start + PAGE_SIZE);
-  }, [filteredPrescriptions, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedPrescriptions
+  } = usePagination(filteredPrescriptions, PAGE_SIZE);
 
   const maxMedicineQty = useMemo(() => {
     if (!topMedicines.length) return 1;
     return Math.max(...topMedicines.map((m) => m.total_quantity_base || 0), 1);
   }, [topMedicines]);
 
-  const getPeriodLabel = () => {
-    if (period === 'daily') return `Harian (${selectedDate})`;
-    if (period === 'weekly') return `Mingguan (7 Hari s.d. ${selectedDate})`;
-    if (period === 'monthly') return `Bulanan (${selectedDate.slice(0, 7)})`;
-    return 'Semua Data';
-  };
+  const periodLabel = formatReportPeriodLabel(period, selectedDate);
 
   const handleExportCSV = () => {
     if (!prescriptions.length) {
       setErrorMessage('Tidak ada data resep dalam periode ini untuk diekspor.');
       return;
     }
-
-    const sanitizeCSV = (val) => {
-      if (val === null || val === undefined || val === '') return '-';
-      const withoutControl = Array.from(String(val))
-        .filter((ch) => {
-          const code = ch.charCodeAt(0);
-          return code >= 32 || code === 9 || code === 10 || code === 13;
-        })
-        .join('');
-      const cleaned = withoutControl.replace(/[\r\n]+/g, ' ').trim();
-      if (!cleaned || cleaned === '-') return '-';
-      const guarded = /^[=+\-@|]/.test(cleaned) ? `'${cleaned}` : cleaned;
-      return guarded.replace(/"/g, '""');
-    };
 
     const headers = [
       'No',
@@ -163,50 +146,22 @@ export default function ReportRecapView() {
       'Status'
     ];
     const rows = prescriptions.map((p, idx) => {
-      const otc = isOtcReportRow(p);
+      const otc = isOtcPrescription(p);
       return [
         idx + 1,
-        `"${sanitizeCSV(p.prescription_code)}"`,
-        `"${sanitizeCSV(formatDateTimeWIB(p.created_at))}"`,
-        `"${sanitizeCSV(otc ? '-' : p.medical_record_number)}"`,
-        `"${sanitizeCSV(otc ? 'Pembeli Umum' : p.patient_name)}"`,
-        `"${sanitizeCSV(p.doctor_name)}"`,
+        p.prescription_code,
+        formatDateTimeWIB(p.created_at),
+        otc ? '-' : p.medical_record_number,
+        otc ? 'Pembeli Umum' : p.patient_name,
+        p.doctor_name,
         p.item_count || 0,
-        `"${sanitizeCSV(p.medicines_summary)}"`,
-        `"${sanitizeCSV(p.status)}"`
+        p.medicines_summary,
+        p.status
       ];
     });
 
-    const csvBody = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = `${BRAND.csvPrefix}_${period}_${selectedDate}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    exportToCsv(`${BRAND.csvPrefix}_${period}_${selectedDate}.csv`, headers, rows);
   };
-
-  const handlePrint = () => {
-    window.print();
-  };
-
-  // Activate isolated monochrome A4 formal report print portal while ReportRecapView is active
-  useEffect(() => {
-    document.body.classList.add('printing-report');
-    return () => {
-      document.body.classList.remove('printing-report');
-    };
-  }, []);
-
-  const periodOptions = [
-    { id: 'daily', label: 'Harian', shortLabel: 'Harian' },
-    { id: 'weekly', label: 'Mingguan', shortLabel: 'Minggu' },
-    { id: 'monthly', label: 'Bulanan', shortLabel: 'Bulan' },
-    { id: 'all', label: 'Semua Periode', shortLabel: 'Semua' }
-  ];
 
   const cancelledCount = metrics.cancelledPrescriptions || 0;
 
@@ -215,29 +170,26 @@ export default function ReportRecapView() {
       {/* Header & Controls Bar */}
       <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs no-print">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
-          {/* Mobile Compact Period Context (< lg) — avoids duplicating App Bar title */}
           <div className="lg:hidden flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-600 truncate">
-              Periode:{' '}
-              <strong className="font-bold text-[#0f3d6b]">{getPeriodLabel()}</strong>
+              Periode: <strong className="font-bold text-[#0f3d6b]">{periodLabel}</strong>
             </span>
           </div>
 
-          {/* Desktop Heading (>= lg) */}
           <div className="hidden lg:block">
             <h2 className="text-xl font-bold text-[#0f3d6b] tracking-tight">
               Rekap &amp; Laporan Operasional
             </h2>
             <p className="text-sm text-slate-600 mt-0.5">
               Ringkasan peresepan dan pelayanan farmasi untuk periode:{' '}
-              <span className="font-semibold text-[#155ea3]">{getPeriodLabel()}</span>
+              <span className="font-semibold text-[#155ea3]">{periodLabel}</span>
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={triggerPrint}
               className="justify-center inline-flex items-center gap-1.5 sm:gap-2 min-h-[42px] sm:min-h-[40px] px-3 sm:px-4 py-2 rounded-xl bg-white border border-[#155ea3] text-[#155ea3] hover:bg-blue-50 text-xs sm:text-sm font-semibold shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -262,7 +214,7 @@ export default function ReportRecapView() {
             role="group"
             aria-label="Pilih periode laporan"
           >
-            {periodOptions.map((opt) => {
+            {REPORT_PERIOD_OPTIONS.map((opt) => {
               const active = period === opt.id;
               return (
                 <button
@@ -320,7 +272,6 @@ export default function ReportRecapView() {
         </div>
       </div>
 
-      {/* Error Message Alert */}
       {errorMessage && (
         <div className="no-print">
           <FeedbackBanner
@@ -331,102 +282,41 @@ export default function ReportRecapView() {
         </div>
       )}
 
-      {/* Main Report Container (Interactive Screen View) */}
+      {/* Main Report Container */}
       <div className="space-y-3.5 sm:space-y-6">
-
-        {/* 4 Summary Cards — Calm neutral KPI cards (2x2 on mobile, 4-col on desktop) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-            <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
-                Total E-Resep
-              </span>
-              <div className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                {metrics.totalPrescriptions}
-              </div>
-              <p className="text-[11px] text-slate-600 truncate">Resep dalam periode</p>
-            </div>
-            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-              <FileText className="w-4 h-4" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-            <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
-                Resep Selesai
-              </span>
-              <div className="flex items-baseline gap-1.5 sm:gap-2">
-                <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                  {metrics.completedPrescriptions}
-                </span>
-                <span className="text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-full tabular-nums">
-                  {metrics.completionRate}%
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-600 truncate">Diserahkan ke pasien</p>
-            </div>
-            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-              <PackageCheck className="w-4 h-4" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-            <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
-                {metrics.pendingPrescriptions > 0 && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-                )}
-                <span className="truncate">Antrean Menunggu</span>
-              </span>
-              <div className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                {metrics.pendingPrescriptions}
-              </div>
-              <p className="text-[11px] text-slate-600 truncate">
-                Diracik:{' '}
-                <span className="font-semibold text-slate-800 tabular-nums">
-                  {metrics.preparingPrescriptions}
-                </span>
-              </p>
-            </div>
-            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-              <Clock className="w-4 h-4" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-            <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
-                {cancelledCount > 0 && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
-                )}
-                <span className="truncate">Resep Dibatalkan</span>
-              </span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-                  {cancelledCount}
-                </span>
-                <span className="text-xs font-medium text-slate-500">batal</span>
-              </div>
-              <p className="text-[11px] text-slate-600 truncate">
-                Beli umum:{' '}
-                <span className="font-semibold text-slate-800 tabular-nums">
-                  {metrics.otcPrescriptions || 0}
-                </span>
-              </p>
-            </div>
-            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
-              <XCircle
-                className={`w-4 h-4 ${cancelledCount > 0 ? 'text-rose-600' : 'text-slate-600'}`}
-                aria-hidden="true"
-              />
-            </div>
-          </div>
+          <KpiCard
+            label="Total E-Resep"
+            value={metrics.totalPrescriptions}
+            subtext="Resep dalam periode"
+            icon={FileText}
+          />
+          <KpiCard
+            label="Resep Selesai"
+            value={metrics.completedPrescriptions}
+            badge={`${metrics.completionRate}%`}
+            subtext="Diserahkan ke pasien"
+            icon={PackageCheck}
+          />
+          <KpiCard
+            label="Antrean Menunggu"
+            value={metrics.pendingPrescriptions}
+            subtext={`Diracik: ${metrics.preparingPrescriptions}`}
+            icon={Clock}
+            alertTone={metrics.pendingPrescriptions > 0 ? 'amber' : null}
+          />
+          <KpiCard
+            label="Resep Dibatalkan"
+            value={cancelledCount}
+            unit="batal"
+            subtext={`Beli umum: ${metrics.otcPrescriptions || 0}`}
+            icon={XCircle}
+            alertTone={cancelledCount > 0 ? 'rose' : null}
+          />
         </div>
 
         {/* Two Columns: Top Medicines & Daily Breakdown */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-6 items-start">
-          {/* Left Column: Top 10 Prescribed Medicines */}
           <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
@@ -481,7 +371,6 @@ export default function ReportRecapView() {
             )}
           </div>
 
-          {/* Right Column: Daily Trends Breakdown in Range */}
           <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
@@ -580,54 +469,62 @@ export default function ReportRecapView() {
             </div>
           </div>
 
+          {reportData?.truncated && (
+            <div className="text-xs text-amber-900 bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-2">
+              Menampilkan 500 transaksi resep terbaru (dari total {metrics.totalPrescriptions}). Persempit periode tanggal untuk rincian penuh.
+            </div>
+          )}
+
           {/* Mobile Card View */}
-          <div className="divide-y divide-slate-200 sm:hidden print:hidden">
+          <div className="divide-y divide-slate-200 sm:hidden">
             {paginatedPrescriptions.length === 0 ? (
               <div className="py-8 text-center text-slate-600 text-sm">
                 Tidak ada resep yang sesuai kriteria pencarian.
               </div>
             ) : (
               paginatedPrescriptions.map((p) => {
-                const otc = isOtcReportRow(p);
+                const otc = isOtcPrescription(p);
                 return (
-                <div key={p.id} className="py-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-[#155ea3] font-mono tabular-nums">
-                      {p.prescription_code}
-                    </span>
-                    <PrescriptionStatusBadge status={p.status} />
-                  </div>
-
-                  <div>
-                    <div className="font-semibold text-slate-900 text-sm">
-                      {otc ? 'Pembeli Umum' : (p.patient_name || 'Pasien Anonim')}
+                  <div key={p.id} className="py-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-[#155ea3] font-mono tabular-nums">
+                        {p.prescription_code}
+                      </span>
+                      <PrescriptionStatusBadge status={p.status} />
                     </div>
-                    <div className="text-xs text-slate-600 font-mono tabular-nums">
-                      {otc ? formatPharmacistDisplay(p.doctor_name) : `${p.medical_record_number || '-'} · ${formatDoctorDisplay(p.doctor_name)}`}
+
+                    <div>
+                      <div className="font-semibold text-slate-900 text-sm">
+                        {otc ? 'Pembeli Umum' : (p.patient_name || 'Pasien Anonim')}
+                      </div>
+                      <div className="text-xs text-slate-600 font-mono tabular-nums">
+                        {otc
+                          ? formatPharmacistDisplay(p.doctor_name)
+                          : `${p.medical_record_number || '-'} · ${formatDoctorDisplay(p.doctor_name)}`}
+                      </div>
+                    </div>
+
+                    <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 p-2.5 rounded-xl">
+                      <div className="text-xs uppercase font-semibold text-slate-600 mb-0.5">
+                        Rincian Obat
+                      </div>
+                      <p className="leading-relaxed">
+                        {p.medicines_summary || `${p.item_count || 0} item obat`}
+                      </p>
+                    </div>
+
+                    <div className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
+                      <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+                      <span>{formatDateTimeWIB(p.created_at)}</span>
                     </div>
                   </div>
-
-                  <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 p-2.5 rounded-xl">
-                    <div className="text-xs uppercase font-semibold text-slate-600 mb-0.5">
-                      Rincian Obat
-                    </div>
-                    <p className="leading-relaxed">
-                      {p.medicines_summary || `${p.item_count || 0} item obat`}
-                    </p>
-                  </div>
-
-                  <div className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
-                    <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
-                    <span>{formatDateTimeWIB(p.created_at)}</span>
-                  </div>
-                </div>
                 );
               })
             )}
           </div>
 
-          {/* Desktop & Print Table View */}
-          <div className="hidden sm:block print:block overflow-x-auto">
+          {/* Desktop Table View */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 uppercase tracking-wider">
@@ -648,38 +545,40 @@ export default function ReportRecapView() {
                   </tr>
                 ) : (
                   paginatedPrescriptions.map((p) => {
-                    const otc = isOtcReportRow(p);
+                    const otc = isOtcPrescription(p);
                     return (
-                    <tr key={p.id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3 px-3.5 font-mono font-bold text-[#155ea3] whitespace-nowrap tabular-nums">
-                        {p.prescription_code}
-                      </td>
-                      <td className="py-3 px-3.5 text-slate-700 whitespace-nowrap font-mono text-xs tabular-nums">
-                        {formatDateTimeWIB(p.created_at)}
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <div className="font-semibold text-slate-900">
-                          {otc ? 'Pembeli Umum' : (p.patient_name || 'Pasien Anonim')}
-                        </div>
-                        {!otc && (
-                          <div className="text-xs text-slate-600 font-mono tabular-nums">
-                            {p.medical_record_number || '-'}
+                      <tr key={p.id} className="hover:bg-slate-50/70 transition">
+                        <td className="py-3 px-3.5 font-mono font-bold text-[#155ea3] whitespace-nowrap tabular-nums">
+                          {p.prescription_code}
+                        </td>
+                        <td className="py-3 px-3.5 text-slate-700 whitespace-nowrap font-mono text-xs tabular-nums">
+                          {formatDateTimeWIB(p.created_at)}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <div className="font-semibold text-slate-900">
+                            {otc ? 'Pembeli Umum' : (p.patient_name || 'Pasien Anonim')}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3.5 font-medium text-slate-800">
-                        {otc ? formatPharmacistDisplay(p.doctor_name) : formatDoctorDisplay(p.doctor_name)}
-                      </td>
-                      <td
-                        className="py-3 px-3.5 text-slate-700 max-w-xs truncate"
-                        title={p.medicines_summary || ''}
-                      >
-                        {p.medicines_summary || `${p.item_count || 0} item obat`}
-                      </td>
-                      <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                        <PrescriptionStatusBadge status={p.status} />
-                      </td>
-                    </tr>
+                          {!otc && (
+                            <div className="text-xs text-slate-600 font-mono tabular-nums">
+                              {p.medical_record_number || '-'}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5 font-medium text-slate-800">
+                          {otc
+                            ? formatPharmacistDisplay(p.doctor_name)
+                            : formatDoctorDisplay(p.doctor_name)}
+                        </td>
+                        <td
+                          className="py-3 px-3.5 text-slate-700 max-w-xs truncate"
+                          title={p.medicines_summary || ''}
+                        >
+                          {p.medicines_summary || `${p.item_count || 0} item obat`}
+                        </td>
+                        <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                          <PrescriptionStatusBadge status={p.status} />
+                        </td>
+                      </tr>
                     );
                   })
                 )}
@@ -700,12 +599,13 @@ export default function ReportRecapView() {
         </div>
       </div>
 
-      {/* Dedicated Monochrome A4 Formal Print Document Portal */}
-      {typeof document !== 'undefined' &&
+      {/* Lazy-mounted Monochrome A4 Formal Print Document Portal */}
+      {isPrinting &&
+        typeof document !== 'undefined' &&
         createPortal(
           <div id="report-print-root" aria-hidden="true">
             <OfficialReportPrintSheet
-              periodLabel={getPeriodLabel()}
+              periodLabel={periodLabel}
               currentUser={currentUser}
               metrics={metrics}
               topMedicines={topMedicines}

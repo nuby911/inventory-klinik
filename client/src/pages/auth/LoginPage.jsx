@@ -15,24 +15,9 @@ import Modal from '../../components/ui/Modal';
 const IS_DEMO_MODE = import.meta.env.DEV;
 
 const ROLES = [
-  {
-    id: 'dokter',
-    label: 'Dokter',
-    roleTitle: 'Dokter Pemeriksa',
-    icon: Stethoscope
-  },
-  {
-    id: 'apoteker',
-    label: 'Apoteker',
-    roleTitle: 'Instalasi Farmasi',
-    icon: Pill
-  },
-  {
-    id: 'admin',
-    label: 'Logistik',
-    roleTitle: 'Gudang & Logistik',
-    icon: Warehouse
-  }
+  { id: 'dokter', label: 'Dokter', icon: Stethoscope },
+  { id: 'apoteker', label: 'Apoteker', icon: Pill },
+  { id: 'admin', label: 'Logistik', icon: Warehouse }
 ];
 
 // Dev-only autofill credentials; dead-code eliminated in production builds

@@ -12,13 +12,27 @@ import RestockBatchModal from './components/RestockBatchModal';
 import RackDetailModal from './components/RackDetailModal';
 import FeedbackBanner from '../../components/ui/FeedbackBanner';
 
+const DEFAULT_NEW_MED_FORM = {
+  name: '',
+  code: '',
+  category: 'padat',
+  base_unit: 'Tablet',
+  large_unit_name: 'Box',
+  strip_ratio: 10,
+  box_ratio: 100,
+  rack_location: 'Rak A-01',
+  min_stock_alert: 10,
+  contraindications: ''
+};
+
 export default function AdminPortal({ activeSubTab }) {
   const { socket } = useSocket();
+  const needsInventory = activeSubTab !== 'user_management';
 
   const [medicines, setMedicines] = useState([]);
   const [batches, setBatches] = useState([]);
   const [kpis, setKpis] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(needsInventory);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
@@ -33,6 +47,8 @@ export default function AdminPortal({ activeSubTab }) {
   const [isSubmittingRestock, setIsSubmittingRestock] = useState(false);
   const [isSubmittingMed, setIsSubmittingMed] = useState(false);
   const feedbackTimerRef = useRef(null);
+  const liveTimerRef = useRef(null);
+  const hasLoadedInventoryRef = useRef(false);
 
   const showFeedback = useCallback((type, message, autoDismissMs = 0) => {
     if (feedbackTimerRef.current) {
@@ -51,6 +67,7 @@ export default function AdminPortal({ activeSubTab }) {
   useEffect(() => {
     return () => {
       if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
     };
   }, []);
 
@@ -62,18 +79,7 @@ export default function AdminPortal({ activeSubTab }) {
     rack_location: ''
   });
 
-  const [newMedForm, setNewMedForm] = useState({
-    name: '',
-    code: '',
-    category: 'padat',
-    base_unit: 'Tablet',
-    large_unit_name: 'Box',
-    strip_ratio: 10,
-    box_ratio: 100,
-    rack_location: 'Rak A-01',
-    min_stock_alert: 20,
-    contraindications: ''
-  });
+  const [newMedForm, setNewMedForm] = useState(DEFAULT_NEW_MED_FORM);
 
   const fetchInventoryBundle = useCallback(async () => {
     const [medsRes, batchRes, kpiRes] = await Promise.all([
@@ -89,10 +95,13 @@ export default function AdminPortal({ activeSubTab }) {
   }, []);
 
   useEffect(() => {
+    if (!needsInventory || hasLoadedInventoryRef.current) return undefined;
     let active = true;
+    setLoading(true);
     fetchInventoryBundle()
       .then((res) => {
         if (!active) return;
+        hasLoadedInventoryRef.current = true;
         setMedicines(res.medicines);
         setBatches(res.batches);
         setKpis(res.kpis);
@@ -107,12 +116,14 @@ export default function AdminPortal({ activeSubTab }) {
     return () => {
       active = false;
     };
-  }, [fetchInventoryBundle]);
+  }, [needsInventory, fetchInventoryBundle]);
 
   const loadAllData = useCallback(async () => {
+    clearTimeout(liveTimerRef.current);
     setRefreshing(true);
     try {
       const res = await fetchInventoryBundle();
+      hasLoadedInventoryRef.current = true;
       setMedicines(res.medicines);
       setBatches(res.batches);
       setKpis(res.kpis);
@@ -124,12 +135,11 @@ export default function AdminPortal({ activeSubTab }) {
   }, [fetchInventoryBundle]);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !needsInventory) return undefined;
     let active = true;
-    let debounceTimer = null;
     const handleLiveRefresh = () => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
+      clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = setTimeout(() => {
         fetchInventoryBundle()
           .then((res) => {
             if (!active) return;
@@ -146,11 +156,11 @@ export default function AdminPortal({ activeSubTab }) {
 
     return () => {
       active = false;
-      clearTimeout(debounceTimer);
+      clearTimeout(liveTimerRef.current);
       socket.off('stock:updated', handleLiveRefresh);
       socket.off('prescription:dispensed', handleLiveRefresh);
     };
-  }, [socket, fetchInventoryBundle]);
+  }, [socket, needsInventory, fetchInventoryBundle]);
 
   const handleCategoryChange = (newCat) => {
     let defaultBase = 'Tablet';
@@ -187,16 +197,8 @@ export default function AdminPortal({ activeSubTab }) {
   const openAddMedModal = () => {
     setEditingMedId(null);
     setNewMedForm({
-      name: '',
-      code: generateMedCode('', 'padat'),
-      category: 'padat',
-      base_unit: 'Tablet',
-      large_unit_name: 'Box',
-      strip_ratio: 10,
-      box_ratio: 100,
-      rack_location: 'Rak A-01',
-      min_stock_alert: 20,
-      contraindications: ''
+      ...DEFAULT_NEW_MED_FORM,
+      code: generateMedCode('', 'padat')
     });
     setAddMedModalOpen(true);
   };
@@ -216,7 +218,7 @@ export default function AdminPortal({ activeSubTab }) {
       strip_ratio: stripUnit ? Number(stripUnit.conversion_ratio) : 10,
       box_ratio: largeUnit ? Number(largeUnit.conversion_ratio) : 100,
       rack_location: med.rack_location || 'Rak A-01',
-      min_stock_alert: med.min_stock_alert || 20,
+      min_stock_alert: med.min_stock_alert || 10,
       contraindications: med.contraindications || ''
     });
     setAddMedModalOpen(true);

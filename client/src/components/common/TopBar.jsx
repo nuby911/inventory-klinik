@@ -9,20 +9,41 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
-import { useSocket } from '../../context/useSocket';
+import { useSocket, useSocketAlerts } from '../../context/useSocket';
 import LiveClock from './LiveClock';
 import ChangePasswordModal from './ChangePasswordModal';
-import { BRAND } from '../../utils/brandConfig';
+import { BRAND, ROLE_LABELS, getInitials } from '../../utils/brandConfig';
 
-const ROLE_LABELS = {
-  dokter: 'Dokter',
-  apoteker: 'Apoteker',
-  admin: 'Admin Logistik'
+const ROLE_SHORTCUTS = {
+  dokter: [
+    { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan antrean dan stok' },
+    { id: 'write_prescription', label: 'Tulis E-Resep', desc: 'Tulis resep obat standar untuk pasien' },
+    { id: 'prescription_history', label: 'Riwayat Resep', desc: 'Daftar resep yang telah dibuat' },
+    { id: 'medicine_catalog', label: 'Katalog Obat', desc: 'Daftar sediaan dan stok obat klinik' },
+    { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekap harian, mingguan, bulanan' }
+  ],
+  apoteker: [
+    { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan antrean dan stok obat' },
+    { id: 'queue_dispensing', label: 'Antrean Resep Farmasi', desc: 'Verifikasi 5 benar & penyiapan obat' },
+    { id: 'otc_prescription', label: 'Pembelian Umum', desc: 'Pelayanan pembeli umum obat langsung di apotek' },
+    { id: 'stock_monitoring', label: 'Peringatan Stok', desc: 'Monitoring obat menipis & stok kritis' },
+    { id: 'dispensed_history', label: 'Riwayat Penyerahan', desc: 'Daftar obat yang telah diserahkan' },
+    { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekapitulasi farmasi periodik' }
+  ],
+  admin: [
+    { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan inventori dan stok' },
+    { id: 'inventory_master', label: 'Master Obat & Satuan', desc: 'Katalog obat & multi-satuan' },
+    { id: 'restock_batches', label: 'Penerimaan Batch (Restock)', desc: 'Penerimaan stok batch obat masuk' },
+    { id: 'logistics_overview', label: 'Tata Letak Rak', desc: 'Posisi rak penyimpanan fisik' },
+    { id: 'user_management', label: 'Kelola Staf & Akun', desc: 'Manajemen akun dokter, apoteker, dan admin' },
+    { id: 'reports', label: 'Laporan Logistik & Inventori', desc: 'Rekapitulasi stok, penerimaan batch, pengadaan & audit ED' }
+  ]
 };
 
 export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }) {
   const { currentUser, logout } = useAuth();
-  const { incomingAlert, setIncomingAlert, isConnected } = useSocket();
+  const { isConnected } = useSocket();
+  const { incomingAlert, setIncomingAlert } = useSocketAlerts();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -33,7 +54,10 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
   const notifContainerRef = useRef(null);
   const accountContainerRef = useRef(null);
 
+  const anyPopoverOpen = showSearchDropdown || showNotifications || showAccountMenu;
+
   useEffect(() => {
+    if (!anyPopoverOpen) return undefined;
     const handleClickOutside = (e) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setShowSearchDropdown(false);
@@ -58,36 +82,10 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
-
-  const roleShortcuts = {
-    dokter: [
-      { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan antrean dan stok' },
-      { id: 'write_prescription', label: 'Tulis E-Resep', desc: 'Tulis resep obat standar untuk pasien' },
-      { id: 'prescription_history', label: 'Riwayat Resep', desc: 'Daftar resep yang telah dibuat' },
-      { id: 'medicine_catalog', label: 'Katalog Obat', desc: 'Daftar sediaan dan stok obat klinik' },
-      { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekap harian, mingguan, bulanan' }
-    ],
-    apoteker: [
-      { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan antrean dan stok obat' },
-      { id: 'queue_dispensing', label: 'Antrean Resep Farmasi', desc: 'Verifikasi 5 benar & penyiapan obat' },
-      { id: 'otc_prescription', label: 'Pembelian Umum', desc: 'Pelayanan pembeli umum obat langsung di apotek' },
-      { id: 'stock_monitoring', label: 'Peringatan Stok', desc: 'Monitoring obat menipis & stok kritis' },
-      { id: 'dispensed_history', label: 'Riwayat Penyerahan', desc: 'Daftar obat yang telah diserahkan' },
-      { id: 'reports', label: 'Laporan Rekapitulasi', desc: 'Rekapitulasi farmasi periodik' }
-    ],
-    admin: [
-      { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan inventori dan stok' },
-      { id: 'inventory_master', label: 'Master Obat & Satuan', desc: 'Katalog obat & multi-satuan' },
-      { id: 'restock_batches', label: 'Penerimaan Batch (Restock)', desc: 'Penerimaan stok batch obat masuk' },
-      { id: 'logistics_overview', label: 'Tata Letak Rak', desc: 'Posisi rak penyimpanan fisik' },
-      { id: 'user_management', label: 'Kelola Staf & Akun', desc: 'Manajemen akun dokter, apoteker, dan admin' },
-      { id: 'reports', label: 'Laporan Logistik & Inventori', desc: 'Rekapitulasi stok, penerimaan batch, pengadaan & audit ED' }
-    ]
-  };
+  }, [anyPopoverOpen]);
 
   const trimmedQuery = searchQuery.trim();
-  const matchingShortcuts = (roleShortcuts[currentUser?.role] || []).filter((item) => {
+  const matchingShortcuts = (ROLE_SHORTCUTS[currentUser?.role] || []).filter((item) => {
     if (!trimmedQuery) return false;
     const q = trimmedQuery.toLowerCase();
     return item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
@@ -161,7 +159,6 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
           desc: 'Pelayanan obat langsung untuk pembeli umum dengan integrasi FEFO & cetak struk'
         };
       case 'stock_monitoring':
-      case 'expiry_monitoring':
         return {
           title: 'Peringatan Stok Obat',
           category: 'Instalasi Farmasi',
@@ -210,13 +207,7 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
   const roleDisplay = ROLE_LABELS[currentUser?.role] || currentUser?.role || '';
   const userName = (currentUser?.name || '').trim();
   const showRoleBadge = userName.toLowerCase() !== roleDisplay.toLowerCase() && userName.toLowerCase() !== (currentUser?.role || '').toLowerCase();
-  const userInitials = (userName || roleDisplay)
-    .replace(/^(dr\.|drg\.|apt\.)\s*/i, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join('') || 'KM';
+  const userInitials = getInitials(userName || roleDisplay, 'KM');
 
   return (
     <header className="sticky top-0 z-30 lg:static bg-[#0f3d6b] text-white border-b border-white/15 shadow-xs lg:shadow-none no-print">

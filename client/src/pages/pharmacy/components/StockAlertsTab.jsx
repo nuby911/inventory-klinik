@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { Search, PackageSearch, AlertOctagon, AlertTriangle, PackageX } from 'lucide-react';
 import { formatRackLabel } from '../../../utils/brandConfig';
+import { usePagination } from '../../../hooks/usePagination';
 import { StockStatusBadge } from '../../../components/ui/StatusBadge';
+import KpiCard from '../../../components/ui/KpiCard';
 import PaginationBar from '../../../components/ui/PaginationBar';
 
 const PAGE_SIZE = 15;
@@ -9,7 +11,6 @@ const PAGE_SIZE = 15;
 export default function StockAlertsTab({ lowStockMeds = [] }) {
   const [stockSearchQuery, setStockSearchQuery] = useState('');
   const [stockStatusFilter, setStockStatusFilter] = useState('all');
-  const [currentPage, setCurrentPage] = useState(1);
 
   const filteredStockMeds = useMemo(() => {
     const q = stockSearchQuery.trim().toLowerCase();
@@ -24,75 +25,57 @@ export default function StockAlertsTab({ lowStockMeds = [] }) {
     });
   }, [lowStockMeds, stockSearchQuery, stockStatusFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredStockMeds.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedRows = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredStockMeds.slice(start, start + PAGE_SIZE);
-  }, [filteredStockMeds, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedRows
+  } = usePagination(filteredStockMeds, PAGE_SIZE);
 
-  const criticalCount = lowStockMeds.filter((m) => m.stockStatus === 'Kritis').length;
-  const warningCount = lowStockMeds.filter((m) => m.stockStatus === 'Menipis').length;
-  const outCount = lowStockMeds.filter(
-    (m) => m.stockStatus === 'Habis' || m.total_stock === 0
-  ).length;
+  const { criticalCount, warningCount, outCount } = useMemo(() => {
+    let critical = 0;
+    let warning = 0;
+    let out = 0;
+    for (const m of lowStockMeds) {
+      if (m.stockStatus === 'Kritis') critical++;
+      else if (m.stockStatus === 'Menipis') warning++;
+      if (m.stockStatus === 'Habis' || m.total_stock === 0) out++;
+    }
+    return { criticalCount: critical, warningCount: warning, outCount: out };
+  }, [lowStockMeds]);
 
   return (
     <div className="space-y-4">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Perlu Restock</div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {lowStockMeds.length}{' '}
-              <span className="text-sm font-medium text-slate-600">Obat</span>
-            </div>
-            <p className="text-xs text-slate-600 mt-1">Stok di bawah batas aman</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-[#e8f2fc] text-[#155ea3] flex items-center justify-center shrink-0">
-            <PackageSearch className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-rose-50/50 p-4 rounded-2xl border border-rose-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-rose-800 uppercase tracking-wider">Stok Kritis</div>
-            <div className="text-2xl sm:text-3xl font-bold text-rose-800 mt-1 tabular-nums">
-              {criticalCount}
-            </div>
-            <p className="text-xs text-rose-800 mt-1">≤ batas minimum klinik</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
-            <AlertOctagon className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-amber-50/50 p-4 rounded-2xl border border-amber-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-amber-900 uppercase tracking-wider">Stok Menipis</div>
-            <div className="text-2xl sm:text-3xl font-bold text-amber-900 mt-1 tabular-nums">
-              {warningCount}
-            </div>
-            <p className="text-xs text-amber-900 mt-1">Mendekati batas minimum</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Stok Habis (0)</div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
-              {outCount}
-            </div>
-            <p className="text-xs text-slate-600 mt-1">Segera hubungi logistik</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-            <PackageX className="w-5 h-5" aria-hidden="true" />
-          </div>
-        </div>
+      {/* Summary Cards — Quiet Clinical Neutral KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <KpiCard
+          label="Perlu Restock"
+          value={lowStockMeds.length}
+          unit="Obat"
+          subtext="Stok di bawah batas aman"
+          icon={PackageSearch}
+        />
+        <KpiCard
+          label="Stok Kritis"
+          value={criticalCount}
+          subtext="≤ batas minimum klinik"
+          icon={AlertOctagon}
+          alertTone={criticalCount > 0 ? 'rose' : null}
+        />
+        <KpiCard
+          label="Stok Menipis"
+          value={warningCount}
+          subtext="Mendekati batas minimum"
+          icon={AlertTriangle}
+          alertTone={warningCount > 0 ? 'amber' : null}
+        />
+        <KpiCard
+          label="Stok Habis (0)"
+          value={outCount}
+          subtext="Segera hubungi logistik"
+          icon={PackageX}
+          alertTone={outCount > 0 ? 'crimson' : null}
+        />
       </div>
 
       {/* Main Table Card */}

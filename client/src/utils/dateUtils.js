@@ -1,97 +1,88 @@
 /**
- * Date and Time Utilities for SIM Farmasi Klinik Almedika
- * Ensures 100% accurate synchronization with real Indonesian Western Time (WIB / Asia/Jakarta, UTC+7).
+ * Date and Time Utilities for Klinik El Medika (Asia/Jakarta / WIB, UTC+7).
+ * Uses module-level cached Intl.DateTimeFormat singletons to avoid per-row construction overhead.
  */
+const WIB_TZ = 'Asia/Jakarta';
+const MS_PER_DAY = 86_400_000;
 
-/**
- * Safely parse a date string from server/SQLite.
- * SQLite CURRENT_TIMESTAMP returns UTC as "YYYY-MM-DD HH:MM:SS" without a 'Z' suffix.
- * When parsed directly by new Date(str), browsers treat it as local time, causing a 7-hour discrepancy.
- */
+const TIME_FMT = new Intl.DateTimeFormat('id-ID', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: WIB_TZ
+});
+const TIME_SEC_FMT = new Intl.DateTimeFormat('id-ID', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZone: WIB_TZ
+});
+const DATE_SHORT_FMT = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: WIB_TZ
+});
+const DATE_FULL_FMT = new Intl.DateTimeFormat('id-ID', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: WIB_TZ
+});
+const DATE_DMY_FMT = new Intl.DateTimeFormat('id-ID', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: WIB_TZ
+});
+const DATE_ISO_FMT = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: WIB_TZ
+});
+
 export function parseServerDate(dateStr) {
   if (!dateStr) return null;
   if (dateStr instanceof Date) return dateStr;
-  
+
   let str = String(dateStr).trim();
   if (!str) return null;
 
-  // If SQLite space-separated "YYYY-MM-DD HH:MM:SS" without timezone indicator
   if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(str)) {
-    str = str.replace(' ', 'T') + 'Z';
+    str = `${str.replace(' ', 'T')}Z`;
   }
 
   const d = new Date(str);
   return isNaN(d.getTime()) ? null : d;
 }
 
-/**
- * Format time in WIB (e.g. "17:09 WIB" or "17:09:30 WIB")
- */
 export function formatTimeWIB(dateStr, includeSeconds = false) {
   const d = parseServerDate(dateStr);
   if (!d) return '-';
-
-  const timeString = d.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: includeSeconds ? '2-digit' : undefined,
-    timeZone: 'Asia/Jakarta'
-  }).replaceAll('.', ':');
-
-  return `${timeString} WIB`;
+  const fmt = includeSeconds ? TIME_SEC_FMT : TIME_FMT;
+  return `${fmt.format(d).replaceAll('.', ':')} WIB`;
 }
 
-/**
- * Format date in Indonesian locale (e.g. "6 Nov 2026" or "Jumat, 6 November 2026")
- */
 export function formatDateID(dateStr, format = 'short') {
   const d = parseServerDate(dateStr);
   if (!d) return '-';
-
-  if (format === 'full') {
-    return d.toLocaleDateString('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'Asia/Jakarta'
-    });
-  }
-
-  return d.toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Jakarta'
-  });
+  return (format === 'full' ? DATE_FULL_FMT : DATE_SHORT_FMT).format(d);
 }
 
-/**
- * Format date and time in WIB (e.g. "06/11/2026, 17:09 WIB")
- */
 export function formatDateTimeWIB(dateStr) {
   const d = parseServerDate(dateStr);
   if (!d) return '-';
-
-  const datePart = d.toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    timeZone: 'Asia/Jakarta'
-  });
-
-  const timePart = d.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Jakarta'
-  }).replaceAll('.', ':');
-
-  return `${datePart} · ${timePart} WIB`;
+  return `${DATE_DMY_FMT.format(d)} · ${TIME_FMT.format(d).replaceAll('.', ':')} WIB`;
 }
 
-/**
- * Calculate accurate relative time difference ("Baru saja", "5 mnt lalu", "1 jam lalu")
- */
+export function formatExpiryShort(dateStr) {
+  if (!dateStr || dateStr === '-') return '-';
+  const parts = String(dateStr).slice(0, 10).split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
 export function timeAgo(dateStr) {
   const d = parseServerDate(dateStr);
   if (!d) return '-';
@@ -103,28 +94,23 @@ export function timeAgo(dateStr) {
   if (diffMin < 60) return `${diffMin} mnt lalu`;
   const diffHrs = Math.floor(diffMin / 60);
   if (diffHrs < 24) return `${diffHrs} jam lalu`;
-  const diffDays = Math.floor(diffHrs / 24);
-  return `${diffDays} hari lalu`;
+  return `${Math.floor(diffHrs / 24)} hari lalu`;
 }
 
-/**
- * Return current local date in YYYY-MM-DD (Asia/Jakarta)
- */
 export function getCurrentLocalDateString() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  return DATE_ISO_FMT.format(new Date());
 }
 
 /**
- * Calculate difference in calendar days (WIB) until expiry date.
+ * Difference in calendar days (WIB) until expiry date.
  * Positive = remaining days, 0 = expires today (still sellable in WIB), Negative = expired.
  */
-export function getDaysUntilExpiry(expiredDate) {
+export function getDaysUntilExpiry(expiredDate, todayWib = getCurrentLocalDateString()) {
   if (!expiredDate) return null;
   const dateOnly = String(expiredDate).slice(0, 10);
   const expMs = Date.parse(`${dateOnly}T00:00:00Z`);
   if (isNaN(expMs)) return null;
-  const todayWib = getCurrentLocalDateString();
   const todayMs = Date.parse(`${todayWib}T00:00:00Z`);
-  return Math.round((expMs - todayMs) / (1000 * 60 * 60 * 24));
+  return Math.round((expMs - todayMs) / MS_PER_DAY);
 }
 

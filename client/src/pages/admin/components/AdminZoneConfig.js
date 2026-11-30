@@ -1,59 +1,21 @@
 import { getDaysUntilExpiry } from '../../../utils/dateUtils';
 
 export const ZONES_CONFIG = [
-  {
-    id: 'ALL',
-    name: 'Semua Zona',
-    label: 'Semua Rak',
-    desc: 'Seluruh kompartemen lemari obat',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
-  },
-  {
-    id: 'A',
-    name: 'Zona A',
-    label: 'Tablet & Kapsul',
-    desc: 'Sediaan oral padat (Analgetik, Antipiretik)',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
-  },
-  {
-    id: 'B',
-    name: 'Zona B',
-    label: 'Antibiotik & Kritis',
-    desc: 'Antibiotik, Kardiovaskular, Resep Keras',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
-  },
-  {
-    id: 'C',
-    name: 'Zona C',
-    label: 'Sirup & Cairan',
-    desc: 'Sediaan sirup, suspensi & drops',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
-  },
-  {
-    id: 'D',
-    name: 'Zona D',
-    label: 'Salep & Topikal',
-    desc: 'Sediaan salep, krim, gel & luar',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
-  },
-  {
-    id: 'E',
-    name: 'Zona E',
-    label: 'Injeksi & Ampul',
-    desc: 'Sediaan steril injeksi, vial & infus',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
-  }
+  { id: 'ALL', name: 'Semua Zona', label: 'Semua Rak', desc: 'Seluruh kompartemen lemari obat' },
+  { id: 'A', name: 'Zona A', label: 'Tablet & Kapsul', desc: 'Sediaan oral padat (Analgetik, Antipiretik)' },
+  { id: 'B', name: 'Zona B', label: 'Antibiotik & Kritis', desc: 'Antibiotik, Kardiovaskular, Resep Keras' },
+  { id: 'C', name: 'Zona C', label: 'Sirup & Cairan', desc: 'Sediaan sirup, suspensi & drops' },
+  { id: 'D', name: 'Zona D', label: 'Salep & Topikal', desc: 'Sediaan salep, krim, gel & luar' },
+  { id: 'E', name: 'Zona E', label: 'Injeksi & Ampul', desc: 'Sediaan steril injeksi, vial & infus' }
 ];
 
 export function getZoneInfo(zoneLetter) {
-  const found = ZONES_CONFIG.find((z) => z.id === zoneLetter);
   return (
-    found || {
+    ZONES_CONFIG.find((z) => z.id === zoneLetter) || {
       id: zoneLetter,
       name: `Zona ${zoneLetter}`,
       label: 'Kompartemen Fisik',
-      desc: 'Penyimpanan Obat',
-      badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
+      desc: 'Penyimpanan Obat'
     }
   );
 }
@@ -62,7 +24,6 @@ const CALM_ZONE_THEME = {
   accentBar: 'bg-[#155ea3]',
   cardBorder: 'hover:border-slate-300',
   badge: 'bg-slate-100 text-slate-700 border-slate-200',
-  iconColor: 'text-slate-600',
   bgLight: 'bg-slate-50'
 };
 
@@ -81,19 +42,26 @@ export function getExpiryStatus(dateStr) {
       label: 'Tanpa ED',
       shortLabel: 'No ED',
       color: 'bg-slate-50 text-slate-700 border-slate-200',
-      isCritical: false,
       days: 999
     };
   }
   const diffDays = getDaysUntilExpiry(dateStr);
 
-  if (diffDays <= 0) {
+  // Align strictly with FEFO backend: diffDays < 0 is expired; diffDays === 0 expires today (still sellable)
+  if (diffDays < 0) {
     return {
       label: 'Kedaluwarsa',
       shortLabel: 'Expired',
       color: 'bg-rose-50/90 text-rose-800 border-rose-200 font-semibold',
-      isCritical: true,
       days: diffDays
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      label: 'ED Hari Ini',
+      shortLabel: 'ED 0h',
+      color: 'bg-amber-50/90 text-amber-900 border-amber-200 font-semibold',
+      days: 0
     };
   }
   if (diffDays <= 60) {
@@ -101,7 +69,6 @@ export function getExpiryStatus(dateStr) {
       label: `ED ${diffDays} hari`,
       shortLabel: `ED ${diffDays}h`,
       color: 'bg-amber-50/90 text-amber-900 border-amber-200 font-semibold',
-      isCritical: true,
       days: diffDays
     };
   }
@@ -110,7 +77,6 @@ export function getExpiryStatus(dateStr) {
       label: `ED ${Math.round(diffDays / 30)} bln`,
       shortLabel: `ED ${Math.round(diffDays / 30)}b`,
       color: 'bg-slate-100 text-slate-700 border-slate-200',
-      isCritical: false,
       days: diffDays
     };
   }
@@ -118,7 +84,6 @@ export function getExpiryStatus(dateStr) {
     label: `ED ${dateStr}`,
     shortLabel: dateStr,
     color: 'bg-white text-slate-600 border-slate-200',
-    isCritical: false,
     days: diffDays
   };
 }

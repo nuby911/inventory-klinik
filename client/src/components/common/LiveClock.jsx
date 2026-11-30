@@ -6,10 +6,28 @@ export default function LiveClock() {
   const [liveTime, setLiveTime] = useState(() => new Date());
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setLiveTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
+    const mq = window.matchMedia('(min-width: 1024px)');
+    let timer = null;
+
+    const syncTimer = () => {
+      const shouldTick = mq.matches && !document.hidden;
+      if (shouldTick && !timer) {
+        setLiveTime(new Date());
+        timer = setInterval(() => setLiveTime(new Date()), 1000);
+      } else if (!shouldTick && timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+
+    syncTimer();
+    mq.addEventListener('change', syncTimer);
+    document.addEventListener('visibilitychange', syncTimer);
+    return () => {
+      if (timer) clearInterval(timer);
+      mq.removeEventListener('change', syncTimer);
+      document.removeEventListener('visibilitychange', syncTimer);
+    };
   }, []);
 
   return (

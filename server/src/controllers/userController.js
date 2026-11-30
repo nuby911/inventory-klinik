@@ -117,28 +117,9 @@ async function updateUser(req, res) {
       return res.status(400).json({ success: false, message: 'Role harus salah satu dari: admin, dokter, apoteker.' });
     }
 
-    // Safeguard: cannot demote the last active admin
-    if (user.role === 'admin' && role !== 'admin' && user.is_active !== 0) {
-      const remainingAdmins = db
-        .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?")
-        .get(id);
-      if (remainingAdmins.count === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Aksi Dibatalkan: Ini adalah satu-satunya akun Administrator yang aktif dalam sistem.'
-        });
-      }
-    }
-
     const trimmedEmail = email.trim().toLowerCase();
 
-    // Check duplicate email if changed
-    const duplicate = db.prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?').get(trimmedEmail, id);
-    if (duplicate) {
-      return res.status(400).json({ success: false, message: `Email '${trimmedEmail}' sudah digunakan pengguna lain.` });
-    }
-
-    // Update password if provided
+    // Hash password before acquiring write transaction lock (avoids holding SQLite write lock during bcrypt)
     let password_hash = user.password_hash;
     let passwordChanged = false;
     if (password && typeof password === 'string' && password.trim()) {
@@ -149,26 +130,53 @@ async function updateUser(req, res) {
       passwordChanged = true;
     }
 
-    const roleChanged = user.role !== role;
-    const shouldRevokeSessions = passwordChanged || roleChanged;
+    const updateTx = db.transaction(() => {
+      const freshUser = db.prepare('SELECT id, role, is_active FROM users WHERE id = ?').get(id);
+      if (!freshUser) return { errorStatus: 404, errorMsg: 'Pengguna tidak ditemukan.' };
 
-    db.prepare(`
-      UPDATE users 
-      SET name = ?, email = ?, password_hash = ?, role = ?, phone = ?, sip_number = ?,
-          token_version = CASE WHEN ? = 1 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END
-      WHERE id = ?
-    `).run(
-      name.trim(),
-      trimmedEmail,
-      password_hash,
-      role,
-      phone && typeof phone === 'string' ? phone.trim() : null,
-      sip_number && typeof sip_number === 'string' ? sip_number.trim() : null,
-      shouldRevokeSessions ? 1 : 0,
-      id
-    );
+      if (freshUser.role === 'admin' && role !== 'admin' && freshUser.is_active !== 0) {
+        const remainingAdmins = db
+          .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?")
+          .get(id);
+        if (remainingAdmins.count === 0) {
+          return {
+            errorStatus: 400,
+            errorMsg: 'Aksi Dibatalkan: Ini adalah satu-satunya akun Administrator yang aktif dalam sistem.'
+          };
+        }
+      }
 
-    if (shouldRevokeSessions) {
+      const duplicate = db.prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?').get(trimmedEmail, id);
+      if (duplicate) {
+        return { errorStatus: 400, errorMsg: `Email '${trimmedEmail}' sudah digunakan pengguna lain.` };
+      }
+
+      const shouldRevoke = passwordChanged || freshUser.role !== role;
+      db.prepare(`
+        UPDATE users
+        SET name = ?, email = ?, password_hash = ?, role = ?, phone = ?, sip_number = ?,
+            token_version = CASE WHEN ? = 1 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END
+        WHERE id = ?
+      `).run(
+        name.trim(),
+        trimmedEmail,
+        password_hash,
+        role,
+        phone && typeof phone === 'string' ? phone.trim() : null,
+        sip_number && typeof sip_number === 'string' ? sip_number.trim() : null,
+        shouldRevoke ? 1 : 0,
+        id
+      );
+
+      return { shouldRevoke };
+    });
+
+    const txResult = updateTx.immediate();
+    if (txResult.errorStatus) {
+      return res.status(txResult.errorStatus).json({ success: false, message: txResult.errorMsg });
+    }
+
+    if (txResult.shouldRevoke) {
       disconnectUserSockets(req, id);
     }
 
@@ -211,23 +219,34 @@ function toggleUserStatus(req, res) {
 
     const nextStatus = is_active === true || is_active === 1 || is_active === '1' ? 1 : 0;
 
-    // Safeguard: cannot deactivate the last active admin (evaluated on normalized nextStatus)
-    if (user.role === 'admin' && nextStatus === 0) {
-      const remainingAdmins = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?").get(id);
-      if (remainingAdmins.count === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Aksi Dibatalkan: Ini adalah satu-satunya akun Administrator yang aktif dalam sistem.'
-        });
+    // Atomic check + status update prevents concurrent last-admin deactivation race
+    const toggleTx = db.transaction(() => {
+      const freshUser = db.prepare('SELECT id, name, role, is_active FROM users WHERE id = ?').get(id);
+      if (!freshUser) return { errorStatus: 404, errorMsg: 'Pengguna tidak ditemukan.' };
+      if (freshUser.role === 'admin' && nextStatus === 0) {
+        const remainingAdmins = db
+          .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?")
+          .get(id);
+        if (remainingAdmins.count === 0) {
+          return {
+            errorStatus: 400,
+            errorMsg: 'Aksi Dibatalkan: Ini adalah satu-satunya akun Administrator yang aktif dalam sistem.'
+          };
+        }
       }
-    }
+      db.prepare(`
+        UPDATE users
+        SET is_active = ?,
+            token_version = CASE WHEN ? = 0 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END
+        WHERE id = ?
+      `).run(nextStatus, nextStatus, id);
+      return { ok: true };
+    });
 
-    db.prepare(`
-      UPDATE users
-      SET is_active = ?,
-          token_version = CASE WHEN ? = 0 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END
-      WHERE id = ?
-    `).run(nextStatus, nextStatus, id);
+    const txResult = toggleTx.immediate();
+    if (txResult.errorStatus) {
+      return res.status(txResult.errorStatus).json({ success: false, message: txResult.errorMsg });
+    }
 
     // Security Hardening: Immediately disconnect active WebSocket sessions if user is deactivated
     if (nextStatus === 0) {

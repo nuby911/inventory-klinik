@@ -6,7 +6,9 @@ import {
   getZoneInfo,
   getExpiryStatus
 } from './AdminZoneConfig';
+import { usePagination } from '../../../hooks/usePagination';
 import { StockStatusBadge } from '../../../components/ui/StatusBadge';
+import KpiCard from '../../../components/ui/KpiCard';
 import PaginationBar from '../../../components/ui/PaginationBar';
 
 const GRID_PAGE_SIZE = 9;
@@ -25,53 +27,60 @@ export default function RackLayoutTab({
   const [rackSearch, setRackSearch] = useState('');
   const [rackFilterStatus, setRackFilterStatus] = useState('all');
   const [rackViewMode, setRackViewMode] = useState('grid');
-  const [currentPage, setCurrentPage] = useState(1);
 
   const rackGroups = useMemo(() => {
     const map = new Map();
 
-    medicines.forEach((m) => {
-      const rackName = (m.rack_location || 'Rak Utama').trim();
+    const ensureRack = (rackName) => {
       if (!map.has(rackName)) {
         const match = rackName.match(/Rak\s*([A-Za-z])/i);
         const zoneKey = match ? match[1].toUpperCase() : 'OTHER';
         map.set(rackName, { rackName, zone: zoneKey, meds: [], batches: [] });
       }
-      map.get(rackName).meds.push(m);
+      return map.get(rackName);
+    };
+
+    medicines.forEach((m) => {
+      ensureRack((m.rack_location || 'Rak Utama').trim()).meds.push(m);
     });
 
     batches.forEach((b) => {
-      const rackName = (b.rack_location || 'Rak Utama').trim();
-      if (map.has(rackName)) {
-        map.get(rackName).batches.push(b);
-      } else {
-        const match = rackName.match(/Rak\s*([A-Za-z])/i);
-        const zoneKey = match ? match[1].toUpperCase() : 'OTHER';
-        map.set(rackName, { rackName, zone: zoneKey, meds: [], batches: [b] });
-      }
+      ensureRack((b.rack_location || 'Rak Utama').trim()).batches.push(b);
     });
 
     const list = Array.from(map.values()).map((rack) => {
       rack.meds.sort((a, b) => a.name.localeCompare(b.name));
-      rack.batches.sort((a, b) => new Date(a.expired_date) - new Date(b.expired_date));
+      rack.batches.sort((a, b) => (a.expired_date || '').localeCompare(b.expired_date || ''));
 
-      const totalStock = rack.meds.reduce((acc, m) => acc + (m.total_stock || 0), 0);
-      const hasLowStock = rack.meds.some(
-        (m) =>
-          m.stockStatus === 'Menipis' ||
-          m.stockStatus === 'Kritis' ||
-          m.total_stock <= (m.min_stock_alert || 10)
-      );
-      const expiringBatches = rack.batches.filter(
-        (b) => b.expired_date && getExpiryStatus(b.expired_date).days <= 60
-      );
+      const batchesByMedId = new Map();
+      let expiringCount = 0;
+      for (const b of rack.batches) {
+        if (!batchesByMedId.has(b.medicine_id)) batchesByMedId.set(b.medicine_id, []);
+        batchesByMedId.get(b.medicine_id).push(b);
+        if (b.expired_date && getExpiryStatus(b.expired_date).days <= 60) expiringCount++;
+      }
+
+      let totalStock = 0;
+      let hasLowStock = false;
+      for (const m of rack.meds) {
+        totalStock += m.total_stock || 0;
+        if (
+          !hasLowStock &&
+          (m.stockStatus === 'Menipis' ||
+            m.stockStatus === 'Kritis' ||
+            m.total_stock <= (m.min_stock_alert || 10))
+        ) {
+          hasLowStock = true;
+        }
+      }
 
       return {
         ...rack,
+        batchesByMedId,
         totalStock,
         hasLowStock,
-        hasExpiringBatch: expiringBatches.length > 0,
-        expiringCount: expiringBatches.length
+        hasExpiringBatch: expiringCount > 0,
+        expiringCount
       };
     });
 
@@ -106,73 +115,59 @@ export default function RackLayoutTab({
   }, [rackGroups, selectedZone, rackFilterStatus, rackSearch]);
 
   const pageSize = rackViewMode === 'grid' ? GRID_PAGE_SIZE : TABLE_PAGE_SIZE;
-  const totalPages = Math.max(1, Math.ceil(filteredRacks.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedRacks = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filteredRacks.slice(start, start + pageSize);
-  }, [filteredRacks, safePage, pageSize]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedRacks
+  } = usePagination(filteredRacks, pageSize);
 
-  const zoneCounts = useMemo(() => {
+  const { zoneCounts, lowStockRackCount, totalExpiringBatches } = useMemo(() => {
     const counts = { ALL: rackGroups.length };
-    ZONES_CONFIG.forEach((z) => {
-      if (z.id !== 'ALL') {
-        counts[z.id] = rackGroups.filter((r) => r.zone === z.id).length;
-      }
-    });
-    return counts;
+    let lowCount = 0;
+    let expiringTotal = 0;
+    for (const r of rackGroups) {
+      counts[r.zone] = (counts[r.zone] || 0) + 1;
+      if (r.hasLowStock) lowCount++;
+      expiringTotal += r.expiringCount || 0;
+    }
+    return {
+      zoneCounts: counts,
+      lowStockRackCount: lowCount,
+      totalExpiringBatches: expiringTotal
+    };
   }, [rackGroups]);
 
   return (
     <div className="space-y-4">
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Slot Rak</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {rackGroups.length} <span className="text-sm font-medium text-slate-500">Rak</span>
-          </div>
-          <div className="text-xs text-slate-600 mt-1">5 Zona Kompartemen</div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total SKU Tersimpan</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {kpis ? kpis.totalMedicines : medicines.length}{' '}
-            <span className="text-sm font-medium text-slate-500">Obat</span>
-          </div>
-          <div className="text-xs text-slate-600 mt-1 tabular-nums">
-            {kpis ? kpis.safeStock : '-'} stok aman
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
-            {rackGroups.some((r) => r.hasLowStock) && (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-            )}
-            <span>Rak Butuh Restock</span>
-          </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {rackGroups.filter((r) => r.hasLowStock).length}{' '}
-            <span className="text-sm font-medium text-slate-500">Rak</span>
-          </div>
-          <div className="text-xs text-slate-600 mt-1">Stok &lt; batas minimum</div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
-            {rackGroups.some((r) => r.expiringCount > 0) && (
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
-            )}
-            <span>Batch ED &lt; 60 Hari</span>
-          </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {rackGroups.reduce((acc, r) => acc + (r.expiringCount || 0), 0)}{' '}
-            <span className="text-sm font-medium text-slate-500">Batch</span>
-          </div>
-          <div className="text-xs text-slate-600 mt-1">Perlu rotasi FEFO</div>
-        </div>
+        <KpiCard
+          label="Total Slot Rak"
+          value={rackGroups.length}
+          unit="Rak"
+          subtext="5 Zona Kompartemen"
+        />
+        <KpiCard
+          label="Total SKU Tersimpan"
+          value={kpis ? kpis.totalMedicines : medicines.length}
+          unit="Obat"
+          subtext={`${kpis ? kpis.safeStock : '-'} stok aman`}
+        />
+        <KpiCard
+          label="Rak Butuh Restock"
+          value={lowStockRackCount}
+          unit="Rak"
+          subtext="Stok < batas minimum"
+          alertTone={lowStockRackCount > 0 ? 'amber' : null}
+        />
+        <KpiCard
+          label="Batch ED < 60 Hari"
+          value={totalExpiringBatches}
+          unit="Batch"
+          subtext="Perlu rotasi FEFO"
+          alertTone={totalExpiringBatches > 0 ? 'rose' : null}
+        />
       </div>
 
       {/* Zona Selector Pills */}
@@ -384,17 +379,20 @@ export default function RackLayoutTab({
 
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         {rack.hasExpiringBatch && (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-900 border border-rose-200 whitespace-nowrap tabular-nums">
-                            {rack.expiringCount} ED Dekat
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-50/80 text-rose-800 border border-rose-200 whitespace-nowrap tabular-nums">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+                            <span>{rack.expiringCount} ED Dekat</span>
                           </span>
                         )}
                         {rack.hasLowStock ? (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap">
-                            Perlu Restock
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50/80 text-amber-900 border border-amber-200 whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                            <span>Perlu Restock</span>
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200 whitespace-nowrap">
-                            Stok Aman
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                            <span>Stok Aman</span>
                           </span>
                         )}
                       </div>
@@ -419,7 +417,7 @@ export default function RackLayoutTab({
                         </div>
                       ) : (
                         rack.meds.map((med) => {
-                          const medBatches = rack.batches.filter((b) => b.medicine_id === med.id);
+                          const medBatches = rack.batchesByMedId.get(med.id) || [];
 
                           return (
                             <div
@@ -574,7 +572,7 @@ export default function RackLayoutTab({
                   }
 
                   return rack.meds.map((med, mIdx) => {
-                    const medBatches = rack.batches.filter((b) => b.medicine_id === med.id);
+                    const medBatches = rack.batchesByMedId.get(med.id) || [];
 
                     return (
                       <tr key={`${rack.rackName}-${med.id}`} className="hover:bg-slate-50">

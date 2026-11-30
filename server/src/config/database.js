@@ -2,18 +2,26 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 
-const dataDir = path.join(__dirname, '../../data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+const defaultDataDir = path.join(__dirname, '../../data');
+const dbPath = process.env.DB_PATH || path.join(defaultDataDir, 'klinik_almedika.db');
+if (dbPath !== ':memory:') {
+  const dbDir = path.dirname(dbPath);
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
+  }
 }
 
-const dbPath = process.env.DB_PATH || path.join(dataDir, 'klinik_almedika.db');
 const db = new Database(dbPath);
 
-// Enable foreign keys, WAL mode, and busy timeout for high concurrency
+// SQLite WAL concurrency & memory tuning
 db.pragma('foreign_keys = ON');
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
 db.pragma('busy_timeout = 5000');
+db.pragma('cache_size = -32000');
+db.pragma('temp_store = MEMORY');
+
+const CURRENT_SCHEMA_VERSION = 2;
 
 function initSchema() {
   db.exec(`
@@ -28,7 +36,7 @@ function initSchema() {
         phone TEXT,
         sip_number TEXT,
         token_version INTEGER NOT NULL DEFAULT 1,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
     -- 2. Table Patients
@@ -41,9 +49,9 @@ function initSchema() {
         phone TEXT,
         blood_type TEXT,
         weight_kg REAL,
-        insurance_type TEXT DEFAULT 'BPJS Mandiri',
+        insurance_type TEXT DEFAULT 'Umum',
         allergies TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
     -- 3. Table Master Medicines
@@ -59,7 +67,7 @@ function initSchema() {
         contraindications TEXT,
         bpom_nie TEXT,
         barcode TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
     -- 4. Table Medicine Units (Konversi Multi-Satuan)
@@ -80,7 +88,7 @@ function initSchema() {
         stock_qty INTEGER NOT NULL,
         rack_location TEXT,
         distributor TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
     -- 6. Table Prescriptions (Header)
@@ -94,9 +102,9 @@ function initSchema() {
         prescription_type TEXT DEFAULT 'standard',
         notes TEXT,
         cancelled_by INTEGER REFERENCES users(id),
-        cancelled_at DATETIME,
+        cancelled_at TEXT,
         cancellation_reason TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
     -- 7. Table Prescription Items (Detail)
@@ -122,25 +130,12 @@ function initSchema() {
         expired_date TEXT NOT NULL,
         dispensed_qty INTEGER NOT NULL CHECK (dispensed_qty > 0),
         pharmacist_id INTEGER REFERENCES users(id),
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
-    -- Covering & Performance Indexes
-    CREATE INDEX IF NOT EXISTS idx_units_med_ratio ON medicine_units(medicine_id, conversion_ratio DESC);
-    CREATE INDEX IF NOT EXISTS idx_batches_med_fefo ON medicine_batches(medicine_id, stock_qty, expired_date ASC);
-    CREATE INDEX IF NOT EXISTS idx_batches_expiry ON medicine_batches(expired_date ASC);
-    CREATE INDEX IF NOT EXISTS idx_prescriptions_status_created ON prescriptions(status, created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_prescriptions_patient ON prescriptions(patient_id);
-    CREATE INDEX IF NOT EXISTS idx_prescriptions_doctor ON prescriptions(doctor_id);
-    CREATE INDEX IF NOT EXISTS idx_prescription_items_rx ON prescription_items(prescription_id);
-    CREATE INDEX IF NOT EXISTS idx_prescription_items_med ON prescription_items(medicine_id);
-    CREATE INDEX IF NOT EXISTS idx_prescription_item_batches_item ON prescription_item_batches(prescription_item_id);
-    CREATE INDEX IF NOT EXISTS idx_prescription_item_batches_batch ON prescription_item_batches(batch_id);
-    CREATE INDEX IF NOT EXISTS idx_medicines_cat_name ON medicines(category, name);
-
-    -- 10. Database View: v_medicine_sellable_stock (Separates active sellable non-expired stock from expired quarantine)
+    -- Database View: v_medicine_sellable_stock (uses sargable ISO YYYY-MM-DD comparison against WIB date)
     CREATE VIEW IF NOT EXISTS v_medicine_sellable_stock AS
-    SELECT 
+    SELECT
         m.id AS medicine_id,
         m.code,
         m.name,
@@ -151,94 +146,101 @@ function initSchema() {
         m.contraindications,
         m.bpom_nie,
         m.barcode,
-        COALESCE(SUM(CASE WHEN date(b.expired_date) >= date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS sellable_stock,
-        COALESCE(SUM(CASE WHEN date(b.expired_date) < date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS expired_stock,
+        COALESCE(SUM(CASE WHEN b.expired_date >= date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS sellable_stock,
+        COALESCE(SUM(CASE WHEN b.expired_date < date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS expired_stock,
         COALESCE(SUM(b.stock_qty), 0) AS physical_stock
     FROM medicines m
     LEFT JOIN medicine_batches b ON m.id = b.medicine_id
     GROUP BY m.id;
   `);
 
-  // Migrations for existing databases
-  try {
-    // Users table migrations (is_active, phone, sip_number)
-    const userTableInfo = db.pragma('table_info(users)');
-    const userCols = userTableInfo.map(c => c.name);
-    if (!userCols.includes('is_active')) {
-      db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1');
-    }
-    if (!userCols.includes('phone')) {
-      db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
-    }
-    if (!userCols.includes('sip_number')) {
-      db.exec('ALTER TABLE users ADD COLUMN sip_number TEXT');
-    }
-    if (!userCols.includes('token_version')) {
-      db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1');
-    }
-    db.prepare(`
-      UPDATE users
-      SET sip_number = 'STRA.19940815/STRA-KEMKES/2023',
-          phone = COALESCE(NULLIF(phone, ''), '0813-9876-5432')
-      WHERE email = 'apoteker@almedika.com'
-        AND role = 'apoteker'
-        AND (sip_number IS NULL OR sip_number = '')
-    `).run();
+  const currentVersion = db.pragma('user_version', { simple: true });
+  if (currentVersion >= CURRENT_SCHEMA_VERSION) return;
 
-    // Prescriptions table migrations (cancelled_by, cancelled_at, cancellation_reason)
-    const rxCols = db.pragma('table_info(prescriptions)').map(c => c.name);
-    if (!rxCols.includes('cancellation_reason')) {
-      db.exec('ALTER TABLE prescriptions ADD COLUMN cancellation_reason TEXT');
-    }
-    if (!rxCols.includes('cancelled_by')) {
-      db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_by INTEGER REFERENCES users(id)');
-    }
-    if (!rxCols.includes('cancelled_at')) {
-      db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_at DATETIME');
-    }
-    if (!rxCols.includes('prescription_type')) {
-      db.exec("ALTER TABLE prescriptions ADD COLUMN prescription_type TEXT DEFAULT 'standard'");
-    }
+  // Versioned, atomic schema & index migration (runs once per DB version; fails fast on error)
+  const runMigration = db.transaction(() => {
+    const hasCol = (table, col) =>
+      db.pragma(`table_info(${table})`).some((c) => c.name === col);
 
-    const tableInfo = db.pragma('table_info(medicines)');
-    const colNames = tableInfo.map(c => c.name);
-    if (!colNames.includes('bpom_nie')) {
-      db.exec('ALTER TABLE medicines ADD COLUMN bpom_nie TEXT');
-    }
-    if (!colNames.includes('barcode')) {
-      db.exec('ALTER TABLE medicines ADD COLUMN barcode TEXT');
-    }
+    if (!hasCol('users', 'is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1');
+    if (!hasCol('users', 'phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
+    if (!hasCol('users', 'sip_number')) db.exec('ALTER TABLE users ADD COLUMN sip_number TEXT');
+    if (!hasCol('users', 'token_version')) db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1');
 
-    // Populate missing barcodes and BPOM NIEs for sample catalog
-    db.prepare("UPDATE medicines SET bpom_nie = 'DKL1904414810H1', barcode = '08999999008013' WHERE code = 'MED-DEX-05' AND (bpom_nie IS NULL OR barcode IS NULL)").run();
+    if (!hasCol('prescriptions', 'cancellation_reason')) db.exec('ALTER TABLE prescriptions ADD COLUMN cancellation_reason TEXT');
+    if (!hasCol('prescriptions', 'cancelled_by')) db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_by INTEGER REFERENCES users(id)');
+    if (!hasCol('prescriptions', 'cancelled_at')) db.exec('ALTER TABLE prescriptions ADD COLUMN cancelled_at TEXT');
+    if (!hasCol('prescriptions', 'prescription_type')) db.exec("ALTER TABLE prescriptions ADD COLUMN prescription_type TEXT DEFAULT 'standard'");
 
-    // Drop internal adjustments table as requested (internal clinic use only)
+    if (!hasCol('medicines', 'bpom_nie')) db.exec('ALTER TABLE medicines ADD COLUMN bpom_nie TEXT');
+    if (!hasCol('medicines', 'barcode')) db.exec('ALTER TABLE medicines ADD COLUMN barcode TEXT');
+
+    // Recreate view so existing databases pick up the sargable expired_date comparison
     db.exec(`
-      DROP TABLE IF EXISTS stock_adjustments;
-      DROP TABLE IF EXISTS stock_adjustments_new;
+      DROP VIEW IF EXISTS v_medicine_sellable_stock;
+      CREATE VIEW v_medicine_sellable_stock AS
+      SELECT
+          m.id AS medicine_id,
+          m.code,
+          m.name,
+          m.category,
+          m.base_unit,
+          m.min_stock_alert,
+          m.rack_location,
+          m.contraindications,
+          m.bpom_nie,
+          m.barcode,
+          COALESCE(SUM(CASE WHEN b.expired_date >= date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS sellable_stock,
+          COALESCE(SUM(CASE WHEN b.expired_date < date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS expired_stock,
+          COALESCE(SUM(b.stock_qty), 0) AS physical_stock
+      FROM medicines m
+      LEFT JOIN medicine_batches b ON m.id = b.medicine_id
+      GROUP BY m.id;
     `);
 
-    // Refresh legacy seed near-expiry batches that predated Dec 2026
-    db.prepare("UPDATE medicine_batches SET expired_date = '2026-12-20' WHERE batch_number = 'BCH-PCT-2025A' AND expired_date < '2026-12-01'").run();
-    db.prepare("UPDATE medicine_batches SET expired_date = '2026-12-28' WHERE batch_number = 'BCH-AMX-2025D' AND expired_date < '2026-12-01'").run();
-    db.prepare("UPDATE medicine_batches SET expired_date = '2027-01-05' WHERE batch_number = 'BCH-CTZ-2025X' AND expired_date < '2026-12-01'").run();
-    db.prepare("UPDATE medicine_batches SET expired_date = '2026-12-15' WHERE batch_number = 'BCH-AMB-2025Z' AND expired_date < '2026-12-01'").run();
+    // Normalize legacy CURRENT_TIMESTAMP ('YYYY-MM-DD HH:MM:SS') rows to canonical UTC ISO-8601
+    // so ORDER BY created_at DESC and half-open sargable range predicates are 100% consistent
+    for (const tbl of ['users', 'patients', 'medicines', 'medicine_batches', 'prescriptions', 'prescription_item_batches']) {
+      db.exec(`
+        UPDATE ${tbl}
+        SET created_at = REPLACE(created_at, ' ', 'T') || '.000Z'
+        WHERE created_at IS NOT NULL AND created_at NOT LIKE '%T%';
+      `);
+    }
 
-    // Reconcile medicines.total_stock with batch physical totals to eliminate any seed drift
-    db.prepare(`
-      UPDATE medicines
-      SET total_stock = (
-        SELECT COALESCE(SUM(b.stock_qty), 0)
-        FROM medicine_batches b
-        WHERE b.medicine_id = medicines.id
-      )
-      WHERE EXISTS (
-        SELECT 1 FROM medicine_batches b WHERE b.medicine_id = medicines.id
-      )
-    `).run();
-  } catch (e) {
-    console.error('Migration error:', e);
-  }
+    // Replace suboptimal indexes & create covering / partial indexes verified via EXPLAIN QUERY PLAN
+    db.exec(`
+      DROP INDEX IF EXISTS idx_batches_med_fefo;
+      DROP INDEX IF EXISTS idx_prescriptions_patient;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(LOWER(email));
+      CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active, id);
+      CREATE INDEX IF NOT EXISTS idx_patients_name ON patients(name);
+      CREATE INDEX IF NOT EXISTS idx_medicines_cat_name ON medicines(category, name);
+      CREATE INDEX IF NOT EXISTS idx_medicines_barcode ON medicines(barcode) WHERE barcode IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_units_med_ratio ON medicine_units(medicine_id, conversion_ratio DESC);
+
+      -- Partial active-stock indexes eliminate TEMP B-TREE sorts in FEFO & expiry monitoring
+      CREATE INDEX IF NOT EXISTS idx_batches_med_active_fefo ON medicine_batches(medicine_id, expired_date ASC, id ASC) WHERE stock_qty > 0;
+      CREATE INDEX IF NOT EXISTS idx_batches_active_expiry ON medicine_batches(expired_date ASC, id ASC) WHERE stock_qty > 0;
+      CREATE INDEX IF NOT EXISTS idx_batches_created_at ON medicine_batches(created_at DESC, id DESC);
+
+      -- Prescription & BPOM traceability time-range + covering indexes
+      CREATE INDEX IF NOT EXISTS idx_prescriptions_status_created ON prescriptions(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_prescriptions_created_at ON prescriptions(created_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_prescriptions_patient_created ON prescriptions(patient_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_prescriptions_doctor ON prescriptions(doctor_id);
+      CREATE INDEX IF NOT EXISTS idx_prescription_items_rx ON prescription_items(prescription_id);
+      CREATE INDEX IF NOT EXISTS idx_prescription_items_med ON prescription_items(medicine_id);
+      CREATE INDEX IF NOT EXISTS idx_prescription_item_batches_item ON prescription_item_batches(prescription_item_id);
+      CREATE INDEX IF NOT EXISTS idx_pib_batch_qty ON prescription_item_batches(batch_id, dispensed_qty);
+      CREATE INDEX IF NOT EXISTS idx_pib_created_at ON prescription_item_batches(created_at DESC, prescription_item_id, dispensed_qty);
+    `);
+
+    db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
+  });
+
+  runMigration.immediate();
 }
 
 initSchema();

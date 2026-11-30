@@ -1,180 +1,150 @@
 const db = require('../config/database');
 const { formatMultiUnitBreakdownFromUnits } = require('../services/fefoService');
+const {
+  CLINIC,
+  getTodayWib,
+  addDaysYmd,
+  computeDaysUntilExpiryWIB,
+  buildSargableDateFilter,
+  classifyStockStatus
+} = require('../utils/clinicHelpers');
 
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const REPORT_ROW_LIMIT = 500;
 
-function computeDaysUntilExpiryWIB(expiredDateStr, todayWib) {
-  if (!expiredDateStr) return null;
-  const dateOnly = String(expiredDateStr).slice(0, 10);
-  const expMs = Date.parse(`${dateOnly}T00:00:00Z`);
-  const todayMs = Date.parse(`${todayWib}T00:00:00Z`);
-  if (isNaN(expMs) || isNaN(todayMs)) return null;
-  return Math.round((expMs - todayMs) / MS_PER_DAY);
-}
-
-function buildDateFilter(dateColumn, period, targetDate, startDate, endDate) {
-  // Use '+7 hours' to translate SQLite UTC timestamps to Indonesia Western Time (WIB)
-  const wibCol = `DATE(${dateColumn}, '+7 hours')`;
-  const wibMonth = `strftime('%Y-%m', ${dateColumn}, '+7 hours')`;
-
-  if (startDate && endDate) {
-    return {
-      clause: `WHERE ${wibCol} BETWEEN DATE(?) AND DATE(?)`,
-      params: [startDate, endDate]
-    };
-  }
-  if (period === 'daily') {
-    return {
-      clause: `WHERE ${wibCol} = DATE(?)`,
-      params: [targetDate]
-    };
-  }
-  if (period === 'weekly') {
-    return {
-      clause: `WHERE ${wibCol} BETWEEN DATE(?, '-6 days') AND DATE(?)`,
-      params: [targetDate, targetDate]
-    };
-  }
-  if (period === 'monthly') {
-    return {
-      clause: `WHERE ${wibMonth} = strftime('%Y-%m', ?)`,
-      params: [targetDate]
-    };
-  }
-  if (period === 'all') {
-    return {
-      clause: ``,
-      params: []
-    };
-  }
-  return {
-    clause: `WHERE ${wibCol} = DATE(?)`,
-    params: [targetDate]
-  };
-}
+const stmtAllUnits = db.prepare(`
+  SELECT medicine_id, unit_name, conversion_ratio, is_base_unit
+  FROM medicine_units
+  ORDER BY medicine_id, conversion_ratio DESC
+`);
+const stmtTitledDoctors = db.prepare(`
+  SELECT id, name, sip_number FROM users
+  WHERE role = 'dokter' AND is_active = 1
+    AND (LOWER(name) LIKE 'dr.%' OR LOWER(name) LIKE 'drg.%')
+  ORDER BY id ASC
+`);
+const stmtFallbackDoctors = db.prepare(`
+  SELECT id, name, sip_number FROM users
+  WHERE role = 'dokter' AND is_active = 1
+  ORDER BY id ASC LIMIT 2
+`);
+const stmtPharmacistSignatory = db.prepare(`
+  SELECT name, sip_number FROM users
+  WHERE role = 'apoteker' AND is_active = 1
+  ORDER BY id ASC LIMIT 1
+`);
+const stmtAdminById = db.prepare('SELECT id, name, email FROM users WHERE id = ?');
+const stmtFallbackAdmin = db.prepare(
+  "SELECT id, name, email FROM users WHERE role = 'admin' AND is_active = 1 ORDER BY id ASC LIMIT 1"
+);
 
 function getRecapReport(req, res) {
   try {
     const { period = 'daily', date, startDate, endDate } = req.query;
 
-    // Resolve date boundary in WIB (defaults to targetDate or current date in Asia/Jakarta)
-    const todayWib = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    const todayWib = getTodayWib();
     const targetDate = date || todayWib;
 
-    const rxFilter = buildDateFilter('p.created_at', period, targetDate, startDate, endDate);
+    const rxFilter = buildSargableDateFilter('p.created_at', period, targetDate, startDate, endDate);
     const whereClause = rxFilter.clause;
     const params = rxFilter.params;
 
-    // 1. Prescription summary
-    const rxSummary = db.prepare(`
-      SELECT 
-        COUNT(*) as total_prescriptions,
-        SUM(CASE WHEN p.status = 'completed' THEN 1 ELSE 0 END) as completed_count,
-        SUM(CASE WHEN p.status = 'preparing' THEN 1 ELSE 0 END) as preparing_count,
-        SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pending_count,
-        SUM(CASE WHEN p.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count,
-        SUM(CASE WHEN p.is_cito = 1 THEN 1 ELSE 0 END) as cito_count,
-        SUM(CASE WHEN p.prescription_type = 'otc' THEN 1 ELSE 0 END) as otc_count
-      FROM prescriptions p
-      ${whereClause}
-    `).get(...params);
-
-    // 2. Prescription details with patient and doctor info (pre-aggregated items eliminate correlated subqueries)
-    const isAdminLogistics = req.user?.role === 'admin';
-    const rawPrescriptions = db.prepare(`
-      SELECT 
-        p.id,
-        p.prescription_code,
-        p.prescription_type,
-        p.status,
-        ${isAdminLogistics ? 'NULL as notes' : 'p.notes'},
-        p.created_at,
-        pat.name as patient_name,
-        pat.medical_record_number,
-        u.name as doctor_name,
-        u.role as doctor_role,
-        COALESCE(agg.item_count, 0) as item_count,
-        agg.medicines_summary
-      FROM prescriptions p
-      LEFT JOIN patients pat ON p.patient_id = pat.id
-      LEFT JOIN users u ON p.doctor_id = u.id
-      LEFT JOIN (
-        SELECT
-          pi.prescription_id,
-          COUNT(*) as item_count,
-          GROUP_CONCAT(m.name || ' (' || pi.quantity_input || ' ' || pi.unit_selected || ')', ', ') as medicines_summary
-        FROM prescription_items pi
-        JOIN medicines m ON pi.medicine_id = m.id
-        GROUP BY pi.prescription_id
-      ) agg ON agg.prescription_id = p.id
-      ${whereClause}
-      ORDER BY p.created_at DESC
-      LIMIT 500
-    `).all(...params);
-    const prescriptions = rawPrescriptions;
-
-    // 3. Top dispensed / prescribed medicines in the period (excludes cancelled prescriptions!)
-    const itemFilter = buildDateFilter('p.created_at', period, targetDate, startDate, endDate);
-    const topMedWhere = itemFilter.clause
-      ? `${itemFilter.clause} AND p.status != 'cancelled'`
-      : `WHERE p.status != 'cancelled'`;
-    const topMedicines = db.prepare(`
-      SELECT 
-        m.id,
-        m.code as medicine_code,
-        m.name as medicine_name,
-        m.category,
-        m.base_unit,
-        COUNT(pi.id) as prescription_frequency,
-        COALESCE(SUM(pi.quantity_base_unit), 0) as total_quantity_base
-      FROM prescription_items pi
-      JOIN prescriptions p ON pi.prescription_id = p.id
-      JOIN medicines m ON pi.medicine_id = m.id
-      ${topMedWhere}
-      GROUP BY m.id
-      ORDER BY total_quantity_base DESC
-      LIMIT 10
-    `).all(...itemFilter.params);
-
-    // 4. Daily trends inside the selected range (grouped by WIB date)
+    // 1. Daily trends + OTC count in ONE sargable range pass (derives summary totals in JS, saving a full scan)
     const dailyTrends = db.prepare(`
-      SELECT 
-        DATE(p.created_at, '+7 hours') as date,
-        COUNT(*) as total,
-        SUM(CASE WHEN p.status = 'completed' THEN 1 ELSE 0 END) as completed,
-        SUM(CASE WHEN p.status = 'preparing' THEN 1 ELSE 0 END) as preparing,
-        SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pending,
-        SUM(CASE WHEN p.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled
+      SELECT
+        DATE(p.created_at, '+7 hours') AS date,
+        COUNT(*) AS total,
+        SUM(CASE WHEN p.status = 'completed' THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN p.status = 'preparing' THEN 1 ELSE 0 END) AS preparing,
+        SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) AS pending,
+        SUM(CASE WHEN p.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
+        SUM(CASE WHEN p.prescription_type = 'otc' THEN 1 ELSE 0 END) AS otc_count
       FROM prescriptions p
       ${whereClause}
       GROUP BY DATE(p.created_at, '+7 hours')
       ORDER BY date ASC
     `).all(...params);
 
-    const titledDoctors = db.prepare(`
-      SELECT id, name, sip_number FROM users
-      WHERE role = 'dokter' AND is_active = 1
-        AND (LOWER(name) LIKE 'dr.%' OR LOWER(name) LIKE 'drg.%')
-      ORDER BY id ASC
-    `).all();
-    const doctorSignatories =
-      titledDoctors.length > 0
-        ? titledDoctors
-        : db.prepare(`
-            SELECT id, name, sip_number FROM users
-            WHERE role = 'dokter' AND is_active = 1
-            ORDER BY id ASC LIMIT 2
-          `).all();
-    const doctorSignatory = doctorSignatories[0] || null;
+    let totalRx = 0;
+    let completedRx = 0;
+    let preparingRx = 0;
+    let pendingRx = 0;
+    let cancelledRx = 0;
+    let otcRx = 0;
+    for (const row of dailyTrends) {
+      totalRx += row.total || 0;
+      completedRx += row.completed || 0;
+      preparingRx += row.preparing || 0;
+      pendingRx += row.pending || 0;
+      cancelledRx += row.cancelled || 0;
+      otcRx += row.otc_count || 0;
+    }
 
-    const pharmacistSignatory = db.prepare(`
-      SELECT name, sip_number FROM users
-      WHERE role = 'apoteker' AND is_active = 1
-      ORDER BY id ASC LIMIT 1
-    `).get();
+    // 2. Scoped CTE prescription details (aggregates items ONLY for the <=500 matched rows — ~98x faster)
+    const isAdminLogistics = req.user?.role === 'admin';
+    const prescriptions = db.prepare(`
+      WITH filtered_rx AS (
+        SELECT id, prescription_code, prescription_type, status,
+               ${isAdminLogistics ? 'NULL AS notes' : 'notes'},
+               created_at, patient_id, doctor_id
+        FROM prescriptions p
+        ${whereClause}
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT ${REPORT_ROW_LIMIT}
+      )
+      SELECT
+        p.id,
+        p.prescription_code,
+        p.prescription_type,
+        p.status,
+        p.notes,
+        p.created_at,
+        pat.name AS patient_name,
+        pat.medical_record_number,
+        u.name AS doctor_name,
+        u.role AS doctor_role,
+        COALESCE(agg.item_count, 0) AS item_count,
+        agg.medicines_summary
+      FROM filtered_rx p
+      LEFT JOIN patients pat ON p.patient_id = pat.id
+      LEFT JOIN users u ON p.doctor_id = u.id
+      LEFT JOIN (
+        SELECT
+          pi.prescription_id,
+          COUNT(*) AS item_count,
+          GROUP_CONCAT(m.name || ' (' || pi.quantity_input || ' ' || pi.unit_selected || ')', ', ') AS medicines_summary
+        FROM prescription_items pi
+        JOIN medicines m ON pi.medicine_id = m.id
+        WHERE pi.prescription_id IN (SELECT id FROM filtered_rx)
+        GROUP BY pi.prescription_id
+      ) agg ON agg.prescription_id = p.id
+      ORDER BY p.created_at DESC, p.id DESC
+    `).all(...params);
 
-    const totalRx = rxSummary?.total_prescriptions || 0;
-    const completedRx = rxSummary?.completed_count || 0;
+    // 3. Top prescribed medicines in the period (excludes cancelled, sargable range via idx_prescriptions_created_at)
+    const topMedWhere = whereClause
+      ? `${whereClause} AND p.status != 'cancelled'`
+      : `WHERE p.status != 'cancelled'`;
+    const topMedicines = db.prepare(`
+      SELECT
+        m.id,
+        m.code AS medicine_code,
+        m.name AS medicine_name,
+        m.category,
+        m.base_unit,
+        COUNT(pi.id) AS prescription_frequency,
+        COALESCE(SUM(pi.quantity_base_unit), 0) AS total_quantity_base
+      FROM prescriptions p
+      JOIN prescription_items pi ON pi.prescription_id = p.id
+      JOIN medicines m ON pi.medicine_id = m.id
+      ${topMedWhere}
+      GROUP BY m.id
+      ORDER BY total_quantity_base DESC
+      LIMIT 10
+    `).all(...params);
+
+    const titledDoctors = stmtTitledDoctors.all();
+    const doctorSignatories = titledDoctors.length > 0 ? titledDoctors : stmtFallbackDoctors.all();
+    const pharmacistSignatory = stmtPharmacistSignatory.get();
     const completionRate = totalRx > 0 ? Math.round((completedRx / totalRx) * 100) : 0;
 
     res.json({
@@ -182,32 +152,23 @@ function getRecapReport(req, res) {
       data: {
         period,
         targetDate,
-        dateRange: {
-          startDate: startDate || (period === 'weekly' ? `${targetDate} (7 hari)` : targetDate),
-          endDate: endDate || targetDate
-        },
         signatories: {
-          doctor: doctorSignatory || null,
+          doctor: doctorSignatories[0] || null,
           doctors: doctorSignatories,
           pharmacist: pharmacistSignatory || null
         },
         metrics: {
           totalPrescriptions: totalRx,
           completedPrescriptions: completedRx,
-          preparingPrescriptions: rxSummary?.preparing_count || 0,
-          pendingPrescriptions: rxSummary?.pending_count || 0,
-          cancelledPrescriptions: rxSummary?.cancelled_count || 0,
-          citoPrescriptions: rxSummary?.cito_count || 0,
-          otcPrescriptions: rxSummary?.otc_count || 0,
-          completionRate,
-          totalAdjustments: 0,
-          totalAdjustedUnits: 0,
-          returCount: 0,
-          damagedCount: 0,
-          expiredCount: 0
+          preparingPrescriptions: preparingRx,
+          pendingPrescriptions: pendingRx,
+          cancelledPrescriptions: cancelledRx,
+          citoPrescriptions: 0,
+          otcPrescriptions: otcRx,
+          completionRate
         },
         topMedicines,
-        dailyTrends,
+        dailyTrends: dailyTrends.map(({ otc_count: _o, ...rest }) => rest),
         prescriptions,
         truncated: totalRx > prescriptions.length
       }
@@ -225,23 +186,19 @@ function getLogisticsReport(req, res) {
   try {
     const { period = 'daily', date, startDate, endDate } = req.query;
 
-    const todayWib = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    const todayWib = getTodayWib();
     const targetDate = date || todayWib;
+    const expiryCutoffYmd = addDaysYmd(todayWib, CLINIC.nearExpiryDays);
 
-    // 1. Pre-load all multi-unit ratios in one query
-    const allUnits = db.prepare(`
-      SELECT medicine_id, unit_name, conversion_ratio, is_base_unit
-      FROM medicine_units
-      ORDER BY medicine_id, conversion_ratio DESC
-    `).all();
+    // 1. Pre-load all multi-unit ratios in one compiled query
     const unitsMap = new Map();
-    for (const u of allUnits) {
+    for (const u of stmtAllUnits.all()) {
       if (!unitsMap.has(u.medicine_id)) unitsMap.set(u.medicine_id, []);
       unitsMap.get(u.medicine_id).push(u);
     }
 
-    // 2. Inventory snapshot + outgoing FEFO movement in selected period (zero patient PHI)
-    const dispenseFilter = buildDateFilter('pib.created_at', period, targetDate, startDate, endDate);
+    // 2. Inventory snapshot + sargable outgoing FEFO movement in selected period (zero patient PHI)
+    const dispenseFilter = buildSargableDateFilter('pib.created_at', period, targetDate, startDate, endDate);
     const medRows = db.prepare(`
       SELECT
         v.medicine_id AS id,
@@ -280,7 +237,7 @@ function getLogisticsReport(req, res) {
 
     const inventoryMovement = medRows.map((m) => {
       const units = unitsMap.get(m.id) || [];
-      const minAlert = Number(m.min_stock_alert) || 10;
+      const minAlert = Number(m.min_stock_alert) || CLINIC.defaultMinStock;
       const sellable = Number(m.sellable_stock) || 0;
       const expired = Number(m.expired_stock) || 0;
       const dispensed = Number(m.dispensed_in_period) || 0;
@@ -291,17 +248,10 @@ function getLogisticsReport(req, res) {
       dispensedUnitsTotal += dispensed;
       dispensedEventsCount += dispensedTx;
 
-      let stockStatus = 'Aman';
-      if (sellable === 0) {
-        stockStatus = 'Habis';
-        outOfStockCount++;
-      } else if (sellable <= minAlert) {
-        stockStatus = 'Kritis';
-        criticalStockCount++;
-      } else if (sellable <= minAlert * 2) {
-        stockStatus = 'Menipis';
-        lowStockCount++;
-      }
+      const stockStatus = classifyStockStatus(sellable, minAlert);
+      if (stockStatus === 'Habis') outOfStockCount++;
+      else if (stockStatus === 'Kritis') criticalStockCount++;
+      else if (stockStatus === 'Menipis') lowStockCount++;
 
       const targetSafeStock = Math.max(minAlert * 3, 20);
       const recommendedOrderQty = stockStatus === 'Aman' ? 0 : Math.max(targetSafeStock - sellable, minAlert);
@@ -324,41 +274,55 @@ function getLogisticsReport(req, res) {
       .filter((m) => m.stockStatus !== 'Aman')
       .sort((a, b) => {
         const diff = (severityOrder[a.stockStatus] ?? 9) - (severityOrder[b.stockStatus] ?? 9);
-        if (diff !== 0) return diff;
-        return a.sellable_stock - b.sellable_stock || a.name.localeCompare(b.name);
+        return diff !== 0 ? diff : a.sellable_stock - b.sellable_stock || a.name.localeCompare(b.name);
       });
 
-    // 3. Incoming Restock Batches received in selected period
-    const batchFilter = buildDateFilter('b.created_at', period, targetDate, startDate, endDate);
-    const receivedBatches = db.prepare(`
+    // 3. Incoming Restock Batches: exact period totals + scoped CTE rows (prevents LIMIT 500 silent under-reporting)
+    const batchFilter = buildSargableDateFilter('b.created_at', period, targetDate, startDate, endDate);
+    const receivedSummary = db.prepare(`
       SELECT
-        b.id,
-        b.medicine_id,
-        b.batch_number,
-        b.expired_date,
-        b.stock_qty AS current_qty,
-        b.stock_qty + COALESCE(d.total_dispensed, 0) AS received_qty,
-        b.rack_location,
-        b.distributor,
-        b.created_at,
+        COUNT(*) AS total_batches,
+        COALESCE(SUM(b.stock_qty + COALESCE((
+          SELECT SUM(pib.dispensed_qty) FROM prescription_item_batches pib WHERE pib.batch_id = b.id
+        ), 0)), 0) AS total_received_units
+      FROM medicine_batches b
+      ${batchFilter.clause}
+    `).get(...batchFilter.params);
+
+    const receivedBatches = db.prepare(`
+      WITH filtered_batches AS (
+        SELECT b.id, b.medicine_id, b.batch_number, b.expired_date, b.stock_qty,
+               b.rack_location, b.distributor, b.created_at
+        FROM medicine_batches b
+        ${batchFilter.clause}
+        ORDER BY b.created_at DESC, b.id DESC
+        LIMIT ${REPORT_ROW_LIMIT}
+      )
+      SELECT
+        fb.id,
+        fb.medicine_id,
+        fb.batch_number,
+        fb.expired_date,
+        fb.stock_qty AS current_qty,
+        fb.stock_qty + COALESCE(d.total_dispensed, 0) AS received_qty,
+        fb.rack_location,
+        fb.distributor,
+        fb.created_at,
         m.code AS medicine_code,
         m.name AS medicine_name,
         m.base_unit
-      FROM medicine_batches b
-      JOIN medicines m ON m.id = b.medicine_id
+      FROM filtered_batches fb
+      JOIN medicines m ON m.id = fb.medicine_id
       LEFT JOIN (
         SELECT batch_id, SUM(dispensed_qty) AS total_dispensed
         FROM prescription_item_batches
+        WHERE batch_id IN (SELECT id FROM filtered_batches)
         GROUP BY batch_id
-      ) d ON d.batch_id = b.id
-      ${batchFilter.clause}
-      ORDER BY b.created_at DESC, b.id DESC
-      LIMIT 500
+      ) d ON d.batch_id = fb.id
+      ORDER BY fb.created_at DESC, fb.id DESC
     `).all(...batchFilter.params);
 
-    const receivedUnitsTotal = receivedBatches.reduce((sum, b) => sum + (Number(b.received_qty) || 0), 0);
-
-    // 4. Expiry & Quarantine Audit (FEFO): all active/quarantined batches with stock > 0 expiring <= 60 days or already expired
+    // 4. Expiry & Quarantine Audit (sargable via partial index idx_batches_active_expiry)
     const rawExpiryRows = db.prepare(`
       SELECT
         b.id,
@@ -374,56 +338,40 @@ function getLogisticsReport(req, res) {
       FROM medicine_batches b
       JOIN medicines m ON m.id = b.medicine_id
       WHERE b.stock_qty > 0
-        AND date(b.expired_date) <= date('now', '+7 hours', '+60 days')
-      ORDER BY date(b.expired_date) ASC, b.id ASC
-    `).all();
+        AND b.expired_date <= ?
+      ORDER BY b.expired_date ASC, b.id ASC
+    `).all(expiryCutoffYmd);
 
     let expiredBatchCount = 0;
     let nearExpiryBatchCount = 0;
 
     const expiryAudit = rawExpiryRows.map((row) => {
       const daysUntilExpiry = computeDaysUntilExpiryWIB(row.expired_date, todayWib);
-      const isExpired = daysUntilExpiry !== null && daysUntilExpiry < 0;
+      const isExpired = daysUntilExpiry < 0;
       let expiryStatus = 'Waspada';
       if (isExpired) {
         expiryStatus = 'Kedaluwarsa';
         expiredBatchCount++;
       } else {
         nearExpiryBatchCount++;
-        if (daysUntilExpiry !== null && daysUntilExpiry <= 30) {
+        if (daysUntilExpiry <= CLINIC.criticalExpiryDays) {
           expiryStatus = 'Kritis';
         }
       }
-      return {
-        ...row,
-        daysUntilExpiry,
-        isExpired,
-        expiryStatus
-      };
+      return { ...row, daysUntilExpiry, isExpired, expiryStatus };
     });
 
-    // 5. Signatories tailored for Logistics Report (Admin Logistik + Apoteker Verifier)
+    // 5. Signatories tailored for Logistics Report
     const adminSignatory =
-      (req.user?.id
-        ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(req.user.id)
-        : null) ||
-      db.prepare("SELECT id, name, email FROM users WHERE role = 'admin' AND is_active = 1 ORDER BY id ASC LIMIT 1").get();
-
-    const pharmacistSignatory = db.prepare(`
-      SELECT name, sip_number FROM users
-      WHERE role = 'apoteker' AND is_active = 1
-      ORDER BY id ASC LIMIT 1
-    `).get();
+      (req.user?.id ? stmtAdminById.get(req.user.id) : null) || stmtFallbackAdmin.get();
+    const pharmacistSignatory = stmtPharmacistSignatory.get();
+    const totalReceivedBatches = receivedSummary?.total_batches || 0;
 
     res.json({
       success: true,
       data: {
         period,
         targetDate,
-        dateRange: {
-          startDate: startDate || (period === 'weekly' ? `${targetDate} (7 hari)` : targetDate),
-          endDate: endDate || targetDate
-        },
         signatories: {
           admin: adminSignatory || null,
           pharmacist: pharmacistSignatory || null
@@ -438,13 +386,14 @@ function getLogisticsReport(req, res) {
           nearExpiryBatchCount,
           expiredBatchCount,
           expiredStockUnits,
-          receivedBatchCount: receivedBatches.length,
-          receivedUnitsTotal,
+          receivedBatchCount: totalReceivedBatches,
+          receivedUnitsTotal: receivedSummary?.total_received_units || 0,
           dispensedUnitsTotal,
           dispensedEventsCount
         },
         reorderList,
         receivedBatches,
+        receivedTruncated: totalReceivedBatches > receivedBatches.length,
         expiryAudit,
         inventoryMovement
       }

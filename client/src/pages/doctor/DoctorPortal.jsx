@@ -20,7 +20,7 @@ import NewPatientModal from './components/NewPatientModal';
 import DoctorHistoryTab from './components/DoctorHistoryTab';
 import DoctorCatalogTab from './components/DoctorCatalogTab';
 import { usePrescriptionCart } from '../../hooks/usePrescriptionCart';
-import { calculateAge, checkAllergyConflict } from '../../utils/clinicalUtils';
+import { calculateAge, checkAllergyConflict, isOtcPrescription } from '../../utils/clinicalUtils';
 
 const DOCTOR_SIGNA_PRESETS = [
   '3 x 1 Tablet Sesudah Makan',
@@ -87,12 +87,7 @@ export default function DoctorPortal({ activeSubTab }) {
 
   const fetchDoctorHistoryData = useCallback(async () => {
     const res = await api.getPrescriptions();
-    return (res.data || []).filter(
-      (rx) =>
-        rx.prescription_type !== 'otc' &&
-        rx.doctor_role !== 'apoteker' &&
-        !rx.prescription_code?.startsWith('APT-')
-    );
+    return (res.data || []).filter((rx) => !isOtcPrescription(rx));
   }, []);
 
   const reloadDoctorHistory = useCallback(async () => {
@@ -146,19 +141,27 @@ export default function DoctorPortal({ activeSubTab }) {
   useEffect(() => {
     if (!socket) return;
     let active = true;
+    let statusTimer = null;
+    let stockTimer = null;
     const handleStatusChanged = () => {
-      fetchDoctorHistoryData()
-        .then((rows) => {
-          if (active) setHistoryPrescriptions(rows);
-        })
-        .catch(() => {});
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => {
+        fetchDoctorHistoryData()
+          .then((rows) => {
+            if (active) setHistoryPrescriptions(rows);
+          })
+          .catch(() => {});
+      }, 300);
     };
     const handleStockUpdated = () => {
-      fetchMedicinesData()
-        .then((rows) => {
-          if (active) setMedicines(rows);
-        })
-        .catch(() => {});
+      clearTimeout(stockTimer);
+      stockTimer = setTimeout(() => {
+        fetchMedicinesData()
+          .then((rows) => {
+            if (active) setMedicines(rows);
+          })
+          .catch(() => {});
+      }, 300);
     };
 
     socket.on('prescription:new', handleStatusChanged);
@@ -168,6 +171,8 @@ export default function DoctorPortal({ activeSubTab }) {
 
     return () => {
       active = false;
+      clearTimeout(statusTimer);
+      clearTimeout(stockTimer);
       socket.off('prescription:new', handleStatusChanged);
       socket.off('prescription:status_changed', handleStatusChanged);
       socket.off('prescription:dispensed', handleStatusChanged);
@@ -237,7 +242,6 @@ export default function DoctorPortal({ activeSubTab }) {
     try {
       const payload = {
         patient_id: selectedPatient.id,
-        doctor_id: currentUser.id,
         block_on_contraindication: true,
         notes: doctorNotes,
         items: cart.items.map((item) => ({
@@ -245,8 +249,6 @@ export default function DoctorPortal({ activeSubTab }) {
           unit_selected: item.unit_selected,
           quantity_input: item.quantity_input,
           dosage_instruction: item.dosage_instruction,
-          is_racikan: 0,
-          racikan_name: null,
           notes: item.notes
         }))
       };
@@ -324,7 +326,7 @@ export default function DoctorPortal({ activeSubTab }) {
                     )}
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">
-                      {calculateAge(selectedPatient?.date_of_birth || selectedPatient?.birth_date) ?? '-'} th (
+                      {calculateAge(selectedPatient?.date_of_birth) ?? '-'} th (
                       {selectedPatient?.gender === 'L' ? 'L' : 'P'})
                     </span>
                   </div>
@@ -434,7 +436,7 @@ export default function DoctorPortal({ activeSubTab }) {
               </div>
               <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span>
-                  Usia: {calculateAge(selectedPatient?.date_of_birth || selectedPatient?.birth_date) ?? '-'} Tahun (
+                  Usia: {calculateAge(selectedPatient?.date_of_birth) ?? '-'} Tahun (
                   {selectedPatient?.gender === 'L' ? 'Laki-laki' : 'Perempuan'})
                 </span>
                 <span aria-hidden="true">·</span>

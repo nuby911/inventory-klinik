@@ -1,31 +1,21 @@
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import { Clock, Printer, PackageCheck } from 'lucide-react';
 import { formatDateTimeWIB } from '../../../utils/dateUtils';
 import { formatDoctorDisplay, formatPharmacistDisplay } from '../../../utils/brandConfig';
+import { isOtcPrescription } from '../../../utils/clinicalUtils';
+import { usePagination } from '../../../hooks/usePagination';
 import { PrescriptionStatusBadge } from '../../../components/ui/StatusBadge';
 import PaginationBar from '../../../components/ui/PaginationBar';
 
 const PAGE_SIZE = 15;
 
-function isOtcRx(rx) {
-  return (
-    rx.prescription_code?.startsWith('APT-') ||
-    rx.prescription_type === 'otc' ||
-    rx.doctor_role === 'apoteker' ||
-    rx.medical_record_number === 'UMUM'
-  );
-}
-
 export default function DispensedHistoryTab({ completedPrescriptions = [], onOpenEtiket }) {
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const totalPages = Math.max(1, Math.ceil(completedPrescriptions.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedRows = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return completedPrescriptions.slice(start, start + PAGE_SIZE);
-  }, [completedPrescriptions, safePage]);
+  const {
+    currentPage: safePage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedRows
+  } = usePagination(completedPrescriptions, PAGE_SIZE);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -44,7 +34,7 @@ export default function DispensedHistoryTab({ completedPrescriptions = [], onOpe
           </div>
         ) : (
           paginatedRows.map((rx) => {
-            const otc = isOtcRx(rx);
+            const otc = isOtcPrescription(rx);
             return (
               <div key={rx.id} className="py-3.5 space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -120,7 +110,7 @@ export default function DispensedHistoryTab({ completedPrescriptions = [], onOpe
               </tr>
             ) : (
               paginatedRows.map((rx) => {
-                const otc = isOtcRx(rx);
+                const otc = isOtcPrescription(rx);
                 return (
                   <tr key={rx.id} className="hover:bg-slate-50/80 transition">
                     <td className="py-3 px-3.5 font-mono font-bold text-[#155ea3] whitespace-nowrap tabular-nums">

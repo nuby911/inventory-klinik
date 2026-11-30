@@ -1,7 +1,25 @@
 /**
  * Shared clinical helper utilities for Doctor & Pharmacy portals.
- * Keeps allergy conflict detection aligned with backend prescriptionController.js.
+ * Keeps allergy conflict & OTC detection aligned with backend.
  */
+const ALLERGY_STOP_WORDS = new Set([
+  'alergi', 'golongan', 'turunan', 'turunannya', 'riwayat', 'dan', 'atau', 'pada', 'berat', 'akut'
+]);
+
+export function isOtcPrescription(rx) {
+  if (!rx) return false;
+  const code = rx.prescription_code || rx.prescriptionCode || '';
+  const rm = rx.medical_record_number || rx.medicalRecordNumber || '';
+  const type = rx.prescription_type || rx.prescriptionType;
+  const role = rx.doctor_role || rx.doctorRole;
+  return Boolean(
+    rx.isOtc ||
+      type === 'otc' ||
+      role === 'apoteker' ||
+      String(code).startsWith('APT-') ||
+      rm === 'UMUM'
+  );
+}
 
 export function calculateAge(birthDateStr) {
   if (!birthDateStr) return null;
@@ -24,24 +42,21 @@ export function checkAllergyConflict(allergyStr, contraStr) {
   }
 
   const clean = (str) => str.toLowerCase().replace(/[^a-z0-9\s,/]/g, ' ');
-  const stopWords = new Set(['alergi', 'golongan', 'turunan', 'turunannya', 'riwayat', 'dan', 'atau', 'pada', 'berat', 'akut']);
-
-  const tokenize = (str) => clean(str)
-    .split(/[,/]/)
-    .flatMap(phrase => phrase.trim().split(/\s+/))
-    .map(w => w.trim())
-    .filter(w => w.length > 2 && !stopWords.has(w));
+  const tokenize = (str) =>
+    clean(str)
+      .split(/[,/]/)
+      .flatMap((phrase) => phrase.trim().split(/\s+/))
+      .map((w) => w.trim())
+      .filter((w) => w.length > 2 && !ALLERGY_STOP_WORDS.has(w));
 
   const allergyTokens = tokenize(allergyStr);
   const contraTokens = tokenize(contraStr);
 
-  const directOverlap = allergyTokens.some(aToken =>
-    contraTokens.some(cToken => cToken.includes(aToken) || aToken.includes(cToken))
-  );
+  if (allergyTokens.some((a) => contraTokens.some((c) => c.includes(a) || a.includes(c)))) {
+    return true;
+  }
 
-  if (directOverlap) return true;
-
-  const allergyPhrases = allergyLower.split(/[,/]/).map(s => s.trim()).filter(Boolean);
-  const contraPhrases = contraStr.toLowerCase().split(/[,/]/).map(s => s.trim()).filter(Boolean);
-  return allergyPhrases.some(a => contraPhrases.some(c => a.includes(c) || c.includes(a)));
+  const allergyPhrases = allergyLower.split(/[,/]/).map((s) => s.trim()).filter(Boolean);
+  const contraPhrases = contraStr.toLowerCase().split(/[,/]/).map((s) => s.trim()).filter(Boolean);
+  return allergyPhrases.some((a) => contraPhrases.some((c) => a.includes(c) || c.includes(a)));
 }
