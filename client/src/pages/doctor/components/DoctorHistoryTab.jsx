@@ -577,7 +577,7 @@ export default function DoctorHistoryTab({
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-slate-900">{item.medicine_name}</span>
                           {Boolean(item.is_racikan) && (
-                            <span className="px-2 py-0.5 bg-teal-50 text-teal-900 border border-teal-300 text-xs font-semibold rounded-full">
+                            <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-full">
                               Racikan: {item.racikan_name || 'Formula Puyer'}
                             </span>
                           )}

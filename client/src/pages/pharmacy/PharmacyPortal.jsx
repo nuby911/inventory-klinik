@@ -530,7 +530,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                                 {rx.prescription_code}
                               </span>
                               {otc && (
-                                <span className="px-2 py-0.5 bg-teal-50 text-teal-900 border border-teal-300 text-xs font-semibold rounded-full">
+                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-full">
                                   Pembelian Umum
                                 </span>
                               )}
@@ -558,7 +558,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                             {rx.item_count} item obat
                           </span>
                           <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-md px-2 py-0.5">
-                            <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                            <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                             <span className="font-semibold text-slate-800">{timeAgo(rx.created_at)}</span>
                             <span className="text-slate-500" aria-hidden="true">·</span>
                             <span className="font-mono text-slate-600 tabular-nums">
@@ -594,7 +594,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                           {isOtcRx(selectedRx) ? 'Pembeli Umum' : selectedRx.patient_name}
                         </h3>
                         {isOtcRx(selectedRx) ? (
-                          <span className="px-2 py-0.5 bg-teal-50 text-teal-900 border border-teal-300 text-xs font-semibold rounded-full">
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-full">
                             Pembelian Umum
                           </span>
                         ) : (
@@ -665,7 +665,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                                 {item.medicine_name}
                               </span>
                               {Boolean(item.is_racikan) && (
-                                <span className="px-2 py-0.5 bg-teal-50 text-teal-900 border border-teal-300 text-xs font-semibold rounded-full">
+                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-full">
                                   Racikan: {item.racikan_name || 'Formula Puyer'}
                                 </span>
                               )}

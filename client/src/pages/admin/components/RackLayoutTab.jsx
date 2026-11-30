@@ -128,40 +128,50 @@ export default function RackLayoutTab({
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Total Slot Rak</div>
+          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Slot Rak</div>
           <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {rackGroups.length} <span className="text-sm font-medium text-slate-600">Rak</span>
+            {rackGroups.length} <span className="text-sm font-medium text-slate-500">Rak</span>
           </div>
           <div className="text-xs text-slate-600 mt-1">5 Zona Kompartemen</div>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Total SKU Tersimpan</div>
+          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total SKU Tersimpan</div>
           <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
             {kpis ? kpis.totalMedicines : medicines.length}{' '}
-            <span className="text-sm font-medium text-slate-600">Obat</span>
+            <span className="text-sm font-medium text-slate-500">Obat</span>
           </div>
-          <div className="text-xs text-emerald-700 font-semibold mt-1 tabular-nums">
+          <div className="text-xs text-slate-600 mt-1 tabular-nums">
             {kpis ? kpis.safeStock : '-'} stok aman
           </div>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Rak Butuh Restock</div>
-          <div className="text-2xl font-bold text-amber-800 mt-1 tabular-nums">
-            {rackGroups.filter((r) => r.hasLowStock).length}{' '}
-            <span className="text-sm font-medium text-slate-600">Rak</span>
+          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+            {rackGroups.some((r) => r.hasLowStock) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+            )}
+            <span>Rak Butuh Restock</span>
           </div>
-          <div className="text-xs text-amber-800 font-medium mt-1">Stok &lt; batas minimum</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+            {rackGroups.filter((r) => r.hasLowStock).length}{' '}
+            <span className="text-sm font-medium text-slate-500">Rak</span>
+          </div>
+          <div className="text-xs text-slate-600 mt-1">Stok &lt; batas minimum</div>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs min-w-0">
-          <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Batch ED &lt; 60 Hari</div>
-          <div className="text-2xl font-bold text-rose-700 mt-1 tabular-nums">
-            {rackGroups.reduce((acc, r) => acc + (r.expiringCount || 0), 0)}{' '}
-            <span className="text-sm font-medium text-slate-600">Batch</span>
+          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+            {rackGroups.some((r) => r.expiringCount > 0) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+            )}
+            <span>Batch ED &lt; 60 Hari</span>
           </div>
-          <div className="text-xs text-rose-700 font-medium mt-1">Perlu rotasi FEFO</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+            {rackGroups.reduce((acc, r) => acc + (r.expiringCount || 0), 0)}{' '}
+            <span className="text-sm font-medium text-slate-500">Batch</span>
+          </div>
+          <div className="text-xs text-slate-600 mt-1">Perlu rotasi FEFO</div>
         </div>
       </div>
 

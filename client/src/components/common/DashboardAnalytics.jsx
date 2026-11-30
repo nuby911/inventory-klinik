@@ -233,7 +233,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
         <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Resep Menunggu</span>
-            <Clock className="w-4 h-4 text-[#155ea3] shrink-0" aria-hidden="true" />
+            <Clock className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
@@ -249,7 +249,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
         <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Sedang Diracik</span>
-            <FlaskConical className="w-4 h-4 text-[#155ea3] shrink-0" aria-hidden="true" />
+            <FlaskConical className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
@@ -265,7 +265,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
         <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Selesai Diserahkan</span>
-            <PackageCheck className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+            <PackageCheck className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
@@ -280,20 +280,21 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
 
         <div className="bg-white p-3 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate">Stok Kritis / ED</span>
+            <span className="text-xs sm:text-sm font-semibold text-slate-600 truncate inline-flex items-center gap-1.5">
+              {metrics.lowStockCount > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+              )}
+              <span>Stok Kritis / ED</span>
+            </span>
             <AlertTriangle
               className={`w-4 h-4 shrink-0 ${
-                metrics.lowStockCount > 0 ? 'text-amber-600' : 'text-[#155ea3]'
+                metrics.lowStockCount > 0 ? 'text-amber-600' : 'text-slate-500'
               }`}
               aria-hidden="true"
             />
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-            <span
-              className={`text-2xl sm:text-3xl font-bold tabular-nums leading-tight ${
-                metrics.lowStockCount > 0 ? 'text-amber-800' : 'text-slate-900'
-              }`}
-            >
+            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
               {metrics.lowStockCount}
             </span>
             <span className="text-xs sm:text-sm text-slate-600 truncate">stok kritis</span>
@@ -412,7 +413,7 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
                         <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-slate-100">
                           <span className="text-slate-600 truncate">{prescriberLabel}</span>
                           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 shrink-0">
-                            <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                            <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                             <span className="font-semibold text-slate-800">{timeAgo(rx.created_at)}</span>
                             <span className="text-slate-500" aria-hidden="true">·</span>
                             <span className="font-mono text-slate-600 tabular-nums">{formatTimeWIB(rx.created_at)}</span>
@@ -512,9 +513,14 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
         <div className="lg:col-span-4 space-y-4">
           {/* Card: Stok Obat Kritis */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-[#f8fbfe]">
-              <h3 className="text-xs font-bold text-[#0f3d6b] uppercase tracking-wider flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <AlertTriangle
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    metrics.lowStockMeds.length > 0 ? 'text-amber-600' : 'text-slate-500'
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>Stok Menipis / Kritis</span>
               </h3>
               {role === 'admin' && (
@@ -556,12 +562,12 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
 
           {/* Card: Batch Mendekati Kedaluwarsa (<60 Hari) */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-[#f8fbfe]">
-              <h3 className="text-xs font-bold text-[#0f3d6b] uppercase tracking-wider flex items-center gap-1.5">
-                <CalendarClock className="w-3.5 h-3.5 text-[#155ea3] shrink-0" aria-hidden="true" />
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                 <span>Kedaluwarsa Terdekat</span>
               </h3>
-              <span className="text-xs font-semibold text-[#0f3d6b] bg-[#e8f2fc] px-2.5 py-0.5 rounded-full tabular-nums">
+              <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums">
                 {expiringBatches.length} batch
               </span>
             </div>

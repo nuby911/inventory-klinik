@@ -338,98 +338,97 @@ export default function LogisticsReportView() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
         <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block truncate">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
               Master Obat
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-[#0f3d6b] tabular-nums leading-tight">
+              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                 {metrics.totalMedicines}
               </span>
-              <span className="text-xs text-slate-600">sediaan</span>
+              <span className="text-xs text-slate-500">sediaan</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
               {(metrics.totalSellableUnits || 0).toLocaleString('id-ID')} unit layak jual
             </p>
           </div>
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-[#e8f2fc] text-[#155ea3] items-center justify-center shrink-0">
+          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
             <Boxes className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
 
         <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block truncate">
-              Perlu Pengadaan
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
+              {metrics.reorderNeededCount > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">Perlu Pengadaan</span>
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span
-                className={`text-2xl sm:text-3xl font-bold tabular-nums leading-tight ${
-                  metrics.reorderNeededCount > 0 ? 'text-amber-800' : 'text-emerald-700'
-                }`}
-              >
+              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                 {metrics.reorderNeededCount}
               </span>
-              <span className="text-xs text-slate-600">obat</span>
+              <span className="text-xs text-slate-500">obat</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
               {metrics.outOfStockCount} habis · {metrics.criticalStockCount} kritis · {metrics.lowStockCount} tipis
             </p>
           </div>
-          <div
-            className={`hidden sm:flex w-9 h-9 rounded-xl items-center justify-center shrink-0 ${
-              metrics.reorderNeededCount > 0
-                ? 'bg-amber-50 text-amber-700'
-                : 'bg-emerald-50 text-emerald-700'
-            }`}
-          >
-            <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
+            <AlertTriangle
+              className={`w-4 h-4 ${metrics.reorderNeededCount > 0 ? 'text-amber-600' : 'text-slate-600'}`}
+              aria-hidden="true"
+            />
           </div>
         </div>
 
         <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block truncate">
-              Peringatan ED
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
+              {totalExpiryAlerts > 0 && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    metrics.expiredBatchCount > 0 ? 'bg-rose-500' : 'bg-amber-500'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="truncate">Peringatan ED</span>
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span
-                className={`text-2xl sm:text-3xl font-bold tabular-nums leading-tight ${
-                  metrics.expiredBatchCount > 0
-                    ? 'text-rose-700'
-                    : totalExpiryAlerts > 0
-                    ? 'text-amber-800'
-                    : 'text-slate-900'
-                }`}
-              >
+              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                 {totalExpiryAlerts}
               </span>
-              <span className="text-xs text-slate-600">batch</span>
+              <span className="text-xs text-slate-500">batch</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
               {metrics.nearExpiryBatchCount} ED ≤60h · {metrics.expiredBatchCount} karantina
             </p>
           </div>
-          <div
-            className={`hidden sm:flex w-9 h-9 rounded-xl items-center justify-center shrink-0 ${
-              metrics.expiredBatchCount > 0
-                ? 'bg-rose-50 text-rose-700'
-                : 'bg-amber-50 text-amber-700'
-            }`}
-          >
-            <CalendarClock className="w-4 h-4" aria-hidden="true" />
+          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
+            <CalendarClock
+              className={`w-4 h-4 ${
+                metrics.expiredBatchCount > 0
+                  ? 'text-rose-600'
+                  : totalExpiryAlerts > 0
+                  ? 'text-amber-600'
+                  : 'text-slate-600'
+              }`}
+              aria-hidden="true"
+            />
           </div>
         </div>
 
         <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block truncate">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
               Mutasi Periode
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-emerald-700 tabular-nums leading-tight">
+              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                 {metrics.receivedBatchCount}
               </span>
-              <span className="text-xs text-slate-600">batch masuk</span>
+              <span className="text-xs text-slate-500">batch masuk</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-snug tabular-nums">
               Keluar FEFO:{' '}
@@ -439,7 +438,7 @@ export default function LogisticsReportView() {
               unit
             </p>
           </div>
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 items-center justify-center shrink-0">
+          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
             <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
@@ -451,7 +450,10 @@ export default function LogisticsReportView() {
         <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 ${reorderList.length > 0 ? 'text-amber-600' : 'text-slate-500'}`}
+                aria-hidden="true"
+              />
               <h3 className="text-sm font-bold text-slate-900 truncate">
                 Daftar Obat Perlu Pengadaan
               </h3>
@@ -463,7 +465,7 @@ export default function LogisticsReportView() {
 
           {reorderList.length === 0 ? (
             <div className="py-8 text-center text-slate-600 text-sm space-y-1.5">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" aria-hidden="true" />
+              <CheckCircle2 className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
               <p className="font-medium text-slate-800">Semua stok berada di atas batas aman.</p>
             </div>
           ) : (
@@ -484,8 +486,11 @@ export default function LogisticsReportView() {
                       </span>
                       <StockStatusBadge status={med.stockStatus} />
                     </div>
-                    <div className="text-[11px] font-semibold text-[#155ea3] tabular-nums">
-                      Saran order: +{med.recommendedOrderQty} {med.base_unit}
+                    <div className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                      Saran order:{' '}
+                      <span className="text-slate-900">
+                        +{med.recommendedOrderQty} {med.base_unit}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -498,7 +503,7 @@ export default function LogisticsReportView() {
         <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2 min-w-0">
-              <CalendarClock className="w-4 h-4 text-[#155ea3] shrink-0" aria-hidden="true" />
+              <CalendarClock className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-bold text-slate-900 truncate">
                 Audit Kedaluwarsa &amp; Karantina (≤ 60 Hari)
               </h3>
@@ -510,7 +515,7 @@ export default function LogisticsReportView() {
 
           {expiryAudit.length === 0 ? (
             <div className="py-8 text-center text-slate-600 text-sm space-y-1.5">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" aria-hidden="true" />
+              <CheckCircle2 className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
               <p className="font-medium text-slate-800">
                 Tidak ada batch kedaluwarsa atau mendekati ED (&lt;60 hari).
               </p>
@@ -533,19 +538,31 @@ export default function LogisticsReportView() {
                         {b.stock_qty} {b.base_unit}
                       </span>
                       <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap tabular-nums ${
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap tabular-nums ${
                           b.isExpired
-                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            ? 'bg-rose-50/80 text-rose-800 border-rose-200'
                             : b.daysUntilExpiry <= 30
-                            ? 'bg-amber-50 text-amber-900 border-amber-300'
-                            : 'bg-blue-50 text-[#0f3d6b] border-[#b7d6f4]'
+                            ? 'bg-amber-50/80 text-amber-900 border-amber-200'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
                         }`}
                       >
-                        {b.isExpired
-                          ? 'Karantina ED'
-                          : b.daysUntilExpiry === 0
-                          ? 'ED Hari Ini'
-                          : `${b.daysUntilExpiry} hari`}
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            b.isExpired
+                              ? 'bg-rose-500'
+                              : b.daysUntilExpiry <= 30
+                              ? 'bg-amber-500'
+                              : 'bg-slate-400'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {b.isExpired
+                            ? 'Karantina ED'
+                            : b.daysUntilExpiry === 0
+                            ? 'ED Hari Ini'
+                            : `${b.daysUntilExpiry} hari`}
+                        </span>
                       </span>
                     </div>
                     <div className="text-[11px] font-mono text-slate-600 tabular-nums">
@@ -563,7 +580,7 @@ export default function LogisticsReportView() {
       <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2 min-w-0">
-            <PackagePlus className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+            <PackagePlus className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 truncate">
                 Penerimaan Batch Masuk ({receivedBatches.length} Batch)
@@ -573,7 +590,7 @@ export default function LogisticsReportView() {
               </p>
             </div>
           </div>
-          <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
+          <span className="text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
             +{(metrics.receivedUnitsTotal || 0).toLocaleString('id-ID')} unit
           </span>
         </div>
@@ -589,10 +606,10 @@ export default function LogisticsReportView() {
               {receivedBatches.map((b) => (
                 <div key={b.id} className="py-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-bold text-xs text-[#155ea3] tabular-nums">
+                    <span className="font-mono font-semibold text-xs text-slate-800 tabular-nums">
                       {b.batch_number}
                     </span>
-                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full tabular-nums">
+                    <span className="text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full tabular-nums">
                       +{b.received_qty} {b.base_unit}
                     </span>
                   </div>
@@ -634,7 +651,7 @@ export default function LogisticsReportView() {
                         <div className="font-semibold text-slate-900">{b.medicine_name}</div>
                         <div className="text-xs font-mono text-slate-600">{b.medicine_code}</div>
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-[#155ea3] whitespace-nowrap tabular-nums">
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap tabular-nums">
                         {b.batch_number}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-xs text-slate-800 whitespace-nowrap tabular-nums">
@@ -646,7 +663,7 @@ export default function LogisticsReportView() {
                       <td className="py-2.5 px-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
                         {formatRackLabel(b.rack_location)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-emerald-700 whitespace-nowrap tabular-nums">
+                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                         +{b.received_qty} {b.base_unit}
                       </td>
                     </tr>
@@ -662,7 +679,7 @@ export default function LogisticsReportView() {
       <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3 sm:space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Warehouse className="w-4 h-4 text-[#155ea3] shrink-0" aria-hidden="true" />
+            <Warehouse className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 truncate">
                 Posisi Stok &amp; Pergerakan Keluar per Rak ({filteredMovement.length})
@@ -782,7 +799,7 @@ export default function LogisticsReportView() {
               ) : (
                 paginatedMovement.map((m) => (
                   <tr key={m.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#155ea3] text-xs whitespace-nowrap tabular-nums">
+                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-700 text-xs whitespace-nowrap tabular-nums">
                       {m.code}
                     </td>
                     <td className="py-2.5 px-3">
@@ -794,8 +811,8 @@ export default function LogisticsReportView() {
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap tabular-nums">
                       <span
-                        className={`font-bold ${
-                          m.dispensed_in_period > 0 ? 'text-[#0f3d6b]' : 'text-slate-500'
+                        className={`font-semibold ${
+                          m.dispensed_in_period > 0 ? 'text-slate-900' : 'text-slate-400'
                         }`}
                       >
                         {m.dispensed_in_period} {m.base_unit}

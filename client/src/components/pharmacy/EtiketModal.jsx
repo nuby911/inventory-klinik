@@ -265,7 +265,7 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
             <div
               className={`thermal-sheet bg-white text-slate-950 font-mono border-2 shadow-sm print:shadow-none ${
                 isBlue
-                  ? 'border-sky-700 print:border-black'
+                  ? 'border-[#155ea3] print:border-black'
                   : 'border-slate-800 print:border-black'
               } ${paperPadding} ${baseText}`}
             >
@@ -281,7 +281,7 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
                   <span
                     className={`inline-block w-full py-0.5 font-extrabold uppercase tracking-wider text-center ${
                       isBlue
-                        ? 'bg-sky-800 text-white print:bg-black print:text-white'
+                        ? 'bg-[#0f3d6b] text-white print:bg-black print:text-white'
                         : 'border border-slate-900 text-slate-950'
                     } ${subText}`}
                   >
@@ -552,8 +552,8 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
                   onClick={() => setFilterType('blue')}
                   className={`min-h-[30px] px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
                     filterType === 'blue'
-                      ? 'bg-sky-700 text-white shadow-2xs'
-                      : 'bg-sky-50 text-sky-900 border border-sky-300 hover:bg-sky-100'
+                      ? 'bg-[#155ea3] text-white shadow-2xs'
+                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
                   }`}
                 >
                   Obat Luar (Biru)

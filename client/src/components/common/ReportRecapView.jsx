@@ -334,91 +334,92 @@ export default function ReportRecapView() {
       {/* Main Report Container (Interactive Screen View) */}
       <div className="space-y-3.5 sm:space-y-6">
 
-        {/* 4 Summary Cards — Crisp 2x2 grid on mobile, 4-col on desktop */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2 sm:gap-3">
+        {/* 4 Summary Cards — Calm neutral KPI cards (2x2 on mobile, 4-col on desktop) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
             <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 block truncate">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
                 Total E-Resep
               </span>
-              <div className="text-2xl sm:text-3xl font-bold text-[#0f3d6b] tabular-nums leading-tight">
+              <div className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                 {metrics.totalPrescriptions}
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-600 truncate">Resep dalam periode</p>
+              <p className="text-[11px] text-slate-600 truncate">Resep dalam periode</p>
             </div>
-            <div className="hidden sm:flex w-11 h-11 rounded-xl bg-[#e8f2fc] text-[#155ea3] items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" aria-hidden="true" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
+              <FileText className="w-4 h-4" aria-hidden="true" />
             </div>
           </div>
 
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2 sm:gap-3">
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
             <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 block truncate">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block truncate">
                 Resep Selesai
               </span>
               <div className="flex items-baseline gap-1.5 sm:gap-2">
-                <span className="text-2xl sm:text-3xl font-bold text-emerald-700 tabular-nums leading-tight">
+                <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                   {metrics.completedPrescriptions}
                 </span>
-                <span className="text-[11px] sm:text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 sm:px-2 py-0.5 rounded-full tabular-nums">
+                <span className="text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-full tabular-nums">
                   {metrics.completionRate}%
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-600 truncate">Diserahkan ke pasien</p>
+              <p className="text-[11px] text-slate-600 truncate">Diserahkan ke pasien</p>
             </div>
-            <div className="hidden sm:flex w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 items-center justify-center shrink-0">
-              <PackageCheck className="w-5 h-5" aria-hidden="true" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
+              <PackageCheck className="w-4 h-4" aria-hidden="true" />
             </div>
           </div>
 
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2 sm:gap-3">
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
             <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 block truncate">
-                Antrean Menunggu
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
+                {metrics.pendingPrescriptions > 0 && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">Antrean Menunggu</span>
               </span>
-              <div className="text-2xl sm:text-3xl font-bold text-amber-800 tabular-nums leading-tight">
+              <div className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                 {metrics.pendingPrescriptions}
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-600 truncate">
+              <p className="text-[11px] text-slate-600 truncate">
                 Diracik:{' '}
                 <span className="font-semibold text-slate-800 tabular-nums">
                   {metrics.preparingPrescriptions}
                 </span>
               </p>
             </div>
-            <div className="hidden sm:flex w-11 h-11 rounded-xl bg-amber-50 text-amber-700 items-center justify-center shrink-0">
-              <Clock className="w-5 h-5" aria-hidden="true" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" aria-hidden="true" />
             </div>
           </div>
 
-          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2 sm:gap-3">
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
             <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 block truncate sm:whitespace-nowrap">
-                Resep Dibatalkan
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5 max-w-full">
+                {cancelledCount > 0 && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">Resep Dibatalkan</span>
               </span>
               <div className="flex items-baseline gap-1.5">
-                <span
-                  className={`text-2xl sm:text-3xl font-bold tabular-nums leading-tight ${
-                    cancelledCount > 0 ? 'text-rose-700' : 'text-slate-900'
-                  }`}
-                >
+                <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums leading-tight">
                   {cancelledCount}
                 </span>
-                <span className="text-xs font-medium text-slate-600">batal</span>
+                <span className="text-xs font-medium text-slate-500">batal</span>
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-600 truncate">
+              <p className="text-[11px] text-slate-600 truncate">
                 Beli umum:{' '}
                 <span className="font-semibold text-slate-800 tabular-nums">
                   {metrics.otcPrescriptions || 0}
                 </span>
               </p>
             </div>
-            <div
-              className={`hidden sm:flex w-11 h-11 rounded-xl items-center justify-center shrink-0 ${
-                cancelledCount > 0 ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              <XCircle className="w-5 h-5" aria-hidden="true" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-100 text-slate-600 items-center justify-center shrink-0">
+              <XCircle
+                className={`w-4 h-4 ${cancelledCount > 0 ? 'text-rose-600' : 'text-slate-600'}`}
+                aria-hidden="true"
+              />
             </div>
           </div>
         </div>
@@ -429,7 +430,7 @@ export default function ReportRecapView() {
           <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <Pill className="w-4 h-4 text-[#155ea3] shrink-0" aria-hidden="true" />
+                <Pill className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-slate-900">
                   Obat Paling Banyak Diresepkan
                 </h3>
@@ -461,7 +462,7 @@ export default function ReportRecapView() {
                             {med.category || 'Obat'}
                           </span>
                         </div>
-                        <div className="font-bold text-[#0f3d6b] shrink-0 tabular-nums">
+                        <div className="font-bold text-slate-900 shrink-0 tabular-nums">
                           {med.total_quantity_base}{' '}
                           <span className="text-xs font-medium text-slate-600">{med.base_unit}</span>
                         </div>
@@ -484,7 +485,7 @@ export default function ReportRecapView() {
           <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                <TrendingUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-slate-900">
                   Aktivitas Resep Harian dalam Rentang
                 </h3>
@@ -520,22 +521,22 @@ export default function ReportRecapView() {
                           <td className="py-2.5 px-2 font-mono font-semibold text-slate-800 whitespace-nowrap tabular-nums">
                             {t.date}
                           </td>
-                          <td className="py-2.5 px-1.5 text-center font-bold text-[#0f3d6b] whitespace-nowrap tabular-nums">
+                          <td className="py-2.5 px-1.5 text-center font-bold text-slate-900 whitespace-nowrap tabular-nums">
                             {t.total}
                           </td>
-                          <td className="py-2.5 px-1.5 text-center text-emerald-700 font-bold whitespace-nowrap tabular-nums">
+                          <td className="py-2.5 px-1.5 text-center text-slate-800 font-semibold whitespace-nowrap tabular-nums">
                             {t.completed || 0}
                           </td>
-                          <td className="py-2.5 px-1.5 text-center text-[#155ea3] font-semibold whitespace-nowrap tabular-nums">
+                          <td className="py-2.5 px-1.5 text-center text-slate-700 font-medium whitespace-nowrap tabular-nums">
                             {t.preparing || 0}
                           </td>
-                          <td className="py-2.5 px-1.5 text-center text-amber-800 font-semibold whitespace-nowrap tabular-nums">
+                          <td className="py-2.5 px-1.5 text-center text-slate-700 font-medium whitespace-nowrap tabular-nums">
                             {t.pending || 0}
                           </td>
-                          <td className="py-2.5 px-1.5 text-center text-slate-600 font-semibold whitespace-nowrap tabular-nums">
+                          <td className="py-2.5 px-1.5 text-center text-slate-500 font-medium whitespace-nowrap tabular-nums">
                             {t.cancelled || 0}
                           </td>
-                          <td className="py-2.5 px-2 text-right font-bold text-slate-800 whitespace-nowrap tabular-nums">
+                          <td className="py-2.5 px-2 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                             {rate}%
                           </td>
                         </tr>
@@ -616,7 +617,7 @@ export default function ReportRecapView() {
                   </div>
 
                   <div className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
-                    <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                    <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                     <span>{formatDateTimeWIB(p.created_at)}</span>
                   </div>
                 </div>

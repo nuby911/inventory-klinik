@@ -113,23 +113,17 @@ function UserFormContent({ userToEdit, onSaved, onClose, setBusy }) {
             {
               id: 'dokter',
               label: 'Dokter',
-              desc: 'Medis & E-Resep',
-              activeClass: 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600 text-emerald-950',
-              dotClass: 'bg-emerald-600'
+              desc: 'Medis & E-Resep'
             },
             {
               id: 'apoteker',
               label: 'Apoteker',
-              desc: 'Farmasi & Etiket',
-              activeClass: 'border-teal-600 bg-teal-50 ring-1 ring-teal-600 text-teal-950',
-              dotClass: 'bg-teal-600'
+              desc: 'Farmasi & Struk'
             },
             {
               id: 'admin',
               label: 'Admin',
-              desc: 'Logistik & Staf',
-              activeClass: 'border-[#155ea3] bg-[#e8f2fc] ring-1 ring-[#155ea3] text-[#0f3d6b]',
-              dotClass: 'bg-[#155ea3]'
+              desc: 'Logistik & Staf'
             }
           ].map((opt) => {
             const active = formData.role === opt.id;
@@ -141,14 +135,14 @@ function UserFormContent({ userToEdit, onSaved, onClose, setBusy }) {
                 onClick={() => setFormData((prev) => ({ ...prev, role: opt.id }))}
                 className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
                   active
-                    ? opt.activeClass
+                    ? 'border-[#155ea3] bg-[#e8f2fc] ring-1 ring-[#155ea3] text-[#0f3d6b]'
                     : 'border-slate-300 hover:border-slate-400 bg-white text-slate-800'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-bold text-xs">{opt.label}</span>
                   <span
-                    className={`w-2 h-2 rounded-full ${active ? opt.dotClass : 'bg-slate-300'}`}
+                    className={`w-2 h-2 rounded-full ${active ? 'bg-[#155ea3]' : 'bg-slate-300'}`}
                     aria-hidden="true"
                   />
                 </div>

@@ -140,13 +140,13 @@ export default function UserManagementTab() {
     switch (role) {
       case 'dokter':
         return {
-          bg: 'bg-emerald-50 text-emerald-900 border-emerald-300',
+          bg: 'bg-slate-100 text-slate-800 border-slate-200',
           label: 'Dokter',
           desc: 'Pelayanan Medis'
         };
       case 'apoteker':
         return {
-          bg: 'bg-teal-50 text-teal-900 border-teal-300',
+          bg: 'bg-slate-100 text-slate-800 border-slate-200',
           label: 'Apoteker',
           desc: 'Instalasi Farmasi'
         };
@@ -158,7 +158,7 @@ export default function UserManagementTab() {
         };
       default:
         return {
-          bg: 'bg-slate-100 text-slate-800 border-slate-300',
+          bg: 'bg-slate-100 text-slate-800 border-slate-200',
           label: role,
           desc: 'Staf'
         };
@@ -192,54 +192,54 @@ export default function UserManagementTab() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Total Staf</div>
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Staf</div>
             <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
               {stats.total}
             </div>
-            <div className="text-xs text-emerald-700 font-semibold mt-0.5 tabular-nums">
+            <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
               {stats.active} aktif bertugas
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#e8f2fc] text-[#155ea3] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Dokter</div>
-            <div className="text-2xl sm:text-3xl font-bold text-emerald-700 mt-1 tabular-nums">
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Dokter</div>
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
               {stats.dokter}
             </div>
             <div className="text-xs text-slate-600 mt-0.5">SIP Rekam Medis</div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
             <FileBadge className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Apoteker</div>
-            <div className="text-2xl sm:text-3xl font-bold text-teal-700 mt-1 tabular-nums">
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Apoteker</div>
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
               {stats.apoteker}
             </div>
-            <div className="text-xs text-slate-600 mt-0.5">Dispensing &amp; Etiket</div>
+            <div className="text-xs text-slate-600 mt-0.5">Dispensing &amp; Struk</div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Admin Logistik</div>
-            <div className="text-2xl sm:text-3xl font-bold text-[#155ea3] mt-1 tabular-nums">
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Admin Logistik</div>
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tabular-nums">
               {stats.admin}
             </div>
             <div className="text-xs text-slate-600 mt-0.5">Kelola Stok &amp; Akun</div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#e8f2fc] text-[#155ea3] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
             <ShieldAlert className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
@@ -353,11 +353,9 @@ export default function UserManagementTab() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
                         className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                          u.role === 'dokter'
-                            ? 'bg-emerald-100 text-emerald-900'
-                            : u.role === 'apoteker'
-                            ? 'bg-teal-100 text-teal-900'
-                            : 'bg-[#e8f2fc] text-[#0f3d6b]'
+                          u.role === 'admin'
+                            ? 'bg-[#e8f2fc] text-[#0f3d6b]'
+                            : 'bg-slate-100 text-slate-700'
                         }`}
                       >
                         {getInitials(u.name)}
@@ -482,11 +480,9 @@ export default function UserManagementTab() {
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                              u.role === 'dokter'
-                                ? 'bg-emerald-100 text-emerald-900'
-                                : u.role === 'apoteker'
-                                ? 'bg-teal-100 text-teal-900'
-                                : 'bg-[#e8f2fc] text-[#0f3d6b]'
+                              u.role === 'admin'
+                                ? 'bg-[#e8f2fc] text-[#0f3d6b]'
+                                : 'bg-slate-100 text-slate-700'
                             }`}
                           >
                             {getInitials(u.name)}

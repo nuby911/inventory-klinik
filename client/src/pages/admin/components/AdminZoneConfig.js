@@ -13,35 +13,35 @@ export const ZONES_CONFIG = [
     name: 'Zona A',
     label: 'Tablet & Kapsul',
     desc: 'Sediaan oral padat (Analgetik, Antipiretik)',
-    badgeBg: 'bg-[#e8f2fc] text-[#0f3d6b] border-[#b7d6f4]'
+    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
   },
   {
     id: 'B',
     name: 'Zona B',
     label: 'Antibiotik & Kritis',
     desc: 'Antibiotik, Kardiovaskular, Resep Keras',
-    badgeBg: 'bg-sky-100 text-sky-900 border-sky-300'
+    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
   },
   {
     id: 'C',
     name: 'Zona C',
     label: 'Sirup & Cairan',
     desc: 'Sediaan sirup, suspensi & drops',
-    badgeBg: 'bg-amber-100 text-amber-900 border-amber-300'
+    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
   },
   {
     id: 'D',
     name: 'Zona D',
     label: 'Salep & Topikal',
     desc: 'Sediaan salep, krim, gel & luar',
-    badgeBg: 'bg-teal-100 text-teal-900 border-teal-300'
+    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
   },
   {
     id: 'E',
     name: 'Zona E',
     label: 'Injeksi & Ampul',
     desc: 'Sediaan steril injeksi, vial & infus',
-    badgeBg: 'bg-rose-100 text-rose-900 border-rose-300'
+    badgeBg: 'bg-slate-100 text-slate-800 border-slate-200'
   }
 ];
 
@@ -58,49 +58,21 @@ export function getZoneInfo(zoneLetter) {
   );
 }
 
+const CALM_ZONE_THEME = {
+  accentBar: 'bg-[#155ea3]',
+  cardBorder: 'hover:border-slate-300',
+  badge: 'bg-slate-100 text-slate-700 border-slate-200',
+  iconColor: 'text-slate-600',
+  bgLight: 'bg-slate-50'
+};
+
 export const ZONE_THEMES = {
-  A: {
-    accentBar: 'bg-[#155ea3]',
-    cardBorder: 'hover:border-[#155ea3]/50',
-    badge: 'bg-[#e8f2fc] text-[#0f3d6b] border-[#b7d6f4]',
-    iconColor: 'text-[#155ea3]',
-    bgLight: 'bg-[#e8f2fc]/70'
-  },
-  B: {
-    accentBar: 'bg-[#0f3d6b]',
-    cardBorder: 'hover:border-sky-400',
-    badge: 'bg-sky-50 text-sky-900 border-sky-300',
-    iconColor: 'text-[#0f3d6b]',
-    bgLight: 'bg-sky-50/70'
-  },
-  C: {
-    accentBar: 'bg-amber-600',
-    cardBorder: 'hover:border-amber-300',
-    badge: 'bg-amber-50 text-amber-900 border-amber-300',
-    iconColor: 'text-amber-800',
-    bgLight: 'bg-amber-50/70'
-  },
-  D: {
-    accentBar: 'bg-teal-700',
-    cardBorder: 'hover:border-teal-300',
-    badge: 'bg-teal-50 text-teal-900 border-teal-300',
-    iconColor: 'text-teal-800',
-    bgLight: 'bg-teal-50/70'
-  },
-  E: {
-    accentBar: 'bg-rose-700',
-    cardBorder: 'hover:border-rose-300',
-    badge: 'bg-rose-50 text-rose-900 border-rose-300',
-    iconColor: 'text-rose-800',
-    bgLight: 'bg-rose-50/70'
-  },
-  OTHER: {
-    accentBar: 'bg-slate-700',
-    cardBorder: 'hover:border-slate-300',
-    badge: 'bg-slate-100 text-slate-800 border-slate-300',
-    iconColor: 'text-slate-700',
-    bgLight: 'bg-slate-50'
-  }
+  A: CALM_ZONE_THEME,
+  B: { ...CALM_ZONE_THEME, accentBar: 'bg-[#0f3d6b]' },
+  C: { ...CALM_ZONE_THEME, accentBar: 'bg-slate-600' },
+  D: { ...CALM_ZONE_THEME, accentBar: 'bg-slate-500' },
+  E: { ...CALM_ZONE_THEME, accentBar: 'bg-slate-700' },
+  OTHER: { ...CALM_ZONE_THEME, accentBar: 'bg-slate-400' }
 };
 
 export function getExpiryStatus(dateStr) {
@@ -108,7 +80,7 @@ export function getExpiryStatus(dateStr) {
     return {
       label: 'Tanpa ED',
       shortLabel: 'No ED',
-      color: 'bg-slate-100 text-slate-700 border-slate-300',
+      color: 'bg-slate-50 text-slate-700 border-slate-200',
       isCritical: false,
       days: 999
     };
@@ -119,7 +91,7 @@ export function getExpiryStatus(dateStr) {
     return {
       label: 'Kedaluwarsa',
       shortLabel: 'Expired',
-      color: 'bg-rose-100 text-rose-900 border-rose-300 font-bold',
+      color: 'bg-rose-50/90 text-rose-800 border-rose-200 font-semibold',
       isCritical: true,
       days: diffDays
     };
@@ -128,7 +100,7 @@ export function getExpiryStatus(dateStr) {
     return {
       label: `ED ${diffDays} hari`,
       shortLabel: `ED ${diffDays}h`,
-      color: 'bg-amber-100 text-amber-900 border-amber-300 font-semibold',
+      color: 'bg-amber-50/90 text-amber-900 border-amber-200 font-semibold',
       isCritical: true,
       days: diffDays
     };
@@ -137,7 +109,7 @@ export function getExpiryStatus(dateStr) {
     return {
       label: `ED ${Math.round(diffDays / 30)} bln`,
       shortLabel: `ED ${Math.round(diffDays / 30)}b`,
-      color: 'bg-[#e8f2fc] text-[#0f3d6b] border-[#b7d6f4]',
+      color: 'bg-slate-100 text-slate-700 border-slate-200',
       isCritical: false,
       days: diffDays
     };
@@ -145,7 +117,7 @@ export function getExpiryStatus(dateStr) {
   return {
     label: `ED ${dateStr}`,
     shortLabel: dateStr,
-    color: 'bg-slate-50 text-slate-700 border-slate-300',
+    color: 'bg-white text-slate-600 border-slate-200',
     isCritical: false,
     days: diffDays
   };
