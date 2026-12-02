@@ -155,14 +155,9 @@ export default function DoctorHistoryTab({
         {/* Header & Controls Toolbar */}
         <div className="flex flex-col gap-2.5 sm:gap-3 border-b border-slate-200 pb-3 sm:pb-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="font-bold text-sm sm:text-base text-[#0f3d6b] truncate">
-                Riwayat Resep ({filteredRows.length})
-              </h2>
-              <p className="hidden sm:block text-xs text-slate-600 mt-0.5">
-                Pantau progres peracikan di farmasi, lihat rincian obat, atau batalkan resep yang masih menunggu.
-              </p>
-            </div>
+            <h2 className="font-bold text-sm sm:text-base text-[#0f3d6b] truncate">
+              Riwayat Resep ({filteredRows.length})
+            </h2>
 
             <button
               type="button"

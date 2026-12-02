@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, ReceiptText, Tag, Scissors } from 'lucide-react';
 import { formatDateID, formatDateTimeWIB, formatExpiryShort } from '../../utils/dateUtils';
-import { BRAND, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import {
+  BRAND,
+  formatDoctorDisplay,
+  formatPharmacistDisplay,
+  formatRupiah
+} from '../../utils/brandConfig';
 import { calculateAge, isOtcPrescription } from '../../utils/clinicalUtils';
 import Modal from '../ui/Modal';
 
@@ -24,7 +29,7 @@ function hasCustomNote(note) {
   return Boolean(normalized) && !GENERIC_DEFAULT_NOTES.has(normalized);
 }
 
-function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
+function ThermalReceiptContent({ items, viewMode, paperSize, filterType, showPrice = false }) {
   const is58 = paperSize === '58mm';
   const baseText = is58 ? 'text-[10.5px] leading-[1.32]' : 'text-[11.5px] leading-[1.38]';
   const subText = is58 ? 'text-[9.5px] leading-[1.28]' : 'text-[10px] leading-[1.32]';
@@ -57,6 +62,8 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
 
   /* MODE 1 (DEFAULT): Struk Penyerahan Obat Ringkas (Standar Thermal Apotek & RS — hemat kertas meski banyak item) */
   if (viewMode === 'receipt') {
+    const totalSellPrice = items.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0);
+    const hasUnpricedItem = items.some((it) => (Number(it.unitSellPrice) || 0) <= 0);
     return (
       <div
         className={`thermal-sheet mx-auto bg-white text-slate-950 font-mono border border-slate-300 shadow-md print:shadow-none print:border-0 ${previewWidth} ${paperPadding} ${baseText}`}
@@ -160,6 +167,27 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
                   <span className="shrink-0 whitespace-nowrap tabular-nums">{item.quantity}</span>
                 </div>
 
+                {/* Baris Harga Item (opsional, khusus Struk Obat) */}
+                {showPrice && (
+                  <div className={`flex flex-wrap items-baseline justify-between gap-x-2 tabular-nums ${subText}`}>
+                    {(Number(item.unitSellPrice) || 0) > 0 ? (
+                      <>
+                        <span className="text-slate-700">
+                          {item.quantityBaseUnit} {item.baseUnit} x {formatRupiah(item.unitSellPrice)}
+                        </span>
+                        <span className="font-bold text-slate-950 shrink-0">
+                          {formatRupiah(item.subtotal)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-slate-600">Harga belum diatur</span>
+                        <span className="text-slate-700 shrink-0">-</span>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 {/* Penanda Wajib bila Obat Luar (tidak boleh ditelan) */}
                 {isBlue && (
                   <div>
@@ -203,6 +231,19 @@ function ThermalReceiptContent({ items, viewMode, paperSize, filterType }) {
 
         {/* Ringkasan & Akuntabilitas Apoteker */}
         <div className="pt-2 pb-1.5 border-t-2 border-dashed border-slate-800 space-y-0.5">
+          {showPrice && (
+            <div className="pb-1.5 mb-1 border-b border-dashed border-slate-700 space-y-0.5">
+              <div className="flex justify-between gap-2 font-extrabold text-slate-950 tabular-nums">
+                <span>TOTAL HARGA OBAT</span>
+                <span className="shrink-0">{formatRupiah(totalSellPrice)}</span>
+              </div>
+              {hasUnpricedItem && (
+                <div className={`text-slate-700 ${subText}`}>
+                  * Sebagian item belum memiliki harga.
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex justify-between gap-2 font-bold">
             <span>Total Item</span>
             <span className="tabular-nums">{items.length} Jenis Obat</span>
@@ -347,6 +388,7 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
   const [viewMode, setViewMode] = useState('receipt'); // 'receipt' | 'labels'
   const [paperSize, setPaperSize] = useState('80mm'); // '80mm' | '58mm'
   const [filterType, setFilterType] = useState('all'); // 'all' | 'white' | 'blue'
+  const [showPrice, setShowPrice] = useState(true);
   const [prevSessionKey, setPrevSessionKey] = useState(null);
 
   // Reset mode/filter cleanly whenever modal opens for a different prescription
@@ -357,7 +399,14 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
     setPrevSessionKey(sessionKey);
     if (viewMode !== 'receipt') setViewMode('receipt');
     if (filterType !== 'all') setFilterType('all');
+    if (!showPrice) setShowPrice(true);
   }
+
+  const hasAnyPricedItem = useMemo(
+    () => Array.isArray(etiketData) && etiketData.some((it) => (Number(it.unitSellPrice) || 0) > 0),
+    [etiketData]
+  );
+  const effectiveShowPrice = viewMode === 'receipt' && showPrice && hasAnyPricedItem;
 
   const filteredItems = useMemo(() => {
     if (!Array.isArray(etiketData)) return [];
@@ -394,6 +443,7 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
               viewMode={viewMode}
               paperSize={paperSize}
               filterType={filterType}
+              showPrice={effectiveShowPrice}
             />
           </div>,
           document.body
@@ -407,7 +457,6 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
         onClose={onClose}
         titleId="etiket-modal-title"
         title="Cetak Struk Obat"
-        subtitle="Format struk standar Apotek & Instalasi Farmasi (Thermal 80mm / 58mm)"
         icon={
           <div className="w-9 h-9 rounded-xl bg-[#e8f2fc] text-[#155ea3] border border-[#b7d6f4] flex items-center justify-center">
             <ReceiptText className="w-4 h-4" aria-hidden="true" />
@@ -477,27 +526,45 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
               </button>
             </div>
 
-            {/* Paper Width Switcher: 80mm vs 58mm */}
-            <div
-              className="inline-flex items-center bg-slate-200/70 p-0.5 rounded-xl border border-slate-200"
-              role="group"
-              aria-label="Pilih lebar kertas thermal"
-            >
-              {['80mm', '58mm'].map((size) => (
+            {/* Right Controls: Receipt Price Toggle + Paper Width Switcher */}
+            <div className="flex items-center gap-2">
+              {viewMode === 'receipt' && hasAnyPricedItem && (
                 <button
-                  key={size}
                   type="button"
-                  aria-pressed={paperSize === size}
-                  onClick={() => setPaperSize(size)}
-                  className={`min-h-[32px] px-2.5 py-1 rounded-lg font-mono font-semibold transition cursor-pointer ${
-                    paperSize === size
-                      ? 'bg-[#155ea3] text-white shadow-2xs'
-                      : 'text-slate-700 hover:text-slate-900'
+                  data-testid="toggle-receipt-price"
+                  aria-pressed={showPrice}
+                  onClick={() => setShowPrice((prev) => !prev)}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap ${
+                    showPrice
+                      ? 'bg-[#155ea3] text-white border-[#155ea3] shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                   }`}
                 >
-                  {size}
+                  {showPrice ? 'Harga: Tampil' : 'Harga: Sembunyi'}
                 </button>
-              ))}
+              )}
+
+              <div
+                className="inline-flex items-center bg-slate-200/70 p-0.5 rounded-xl border border-slate-200"
+                role="group"
+                aria-label="Pilih lebar kertas thermal"
+              >
+                {['80mm', '58mm'].map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={paperSize === size}
+                    onClick={() => setPaperSize(size)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg font-mono font-semibold transition cursor-pointer ${
+                      paperSize === size
+                        ? 'bg-[#155ea3] text-white shadow-2xs'
+                        : 'text-slate-700 hover:text-slate-900'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -554,6 +621,7 @@ export default function EtiketModal({ isOpen, onClose, etiketData }) {
             viewMode={viewMode}
             paperSize={paperSize}
             filterType={filterType}
+            showPrice={effectiveShowPrice}
           />
         </div>
       </Modal>

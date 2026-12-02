@@ -18,6 +18,7 @@ import MedicineCatalogPicker from '../clinical/MedicineCatalogPicker';
 import PrescriptionItemCard from '../clinical/PrescriptionItemCard';
 import { usePrescriptionCart } from '../../hooks/usePrescriptionCart';
 import { getCurrentLocalDateString } from '../../utils/dateUtils';
+import { formatRupiah } from '../../utils/brandConfig';
 
 const OTC_SIGNA_PRESETS = [
   '3 x 1 Tablet Sesudah Makan',
@@ -204,6 +205,24 @@ export default function OtcPrescriptionView({
     });
   }, [medicines, searchQuery, selectedCategory]);
 
+  const priceByMedId = useMemo(
+    () => new Map(medicines.map((m) => [m.id, Number(m.sell_price) || 0])),
+    [medicines]
+  );
+
+  const { totalSellPrice, hasUnpricedItems } = useMemo(() => {
+    let total = 0;
+    let hasUnpriced = false;
+    for (const item of cart.items) {
+      const unitPrice = priceByMedId.has(item.medicine_id)
+        ? priceByMedId.get(item.medicine_id)
+        : Number(item.sell_price) || 0;
+      if (unitPrice <= 0) hasUnpriced = true;
+      total += unitPrice * (Number(item.quantity_base_unit) || 0);
+    }
+    return { totalSellPrice: total, hasUnpricedItems: hasUnpriced };
+  }, [cart.items, priceByMedId]);
+
   return (
     <div className="space-y-3 sm:space-y-4 font-sans pb-8">
       {/* Slim Mobile OTC Status Strip (< lg) */}
@@ -238,10 +257,6 @@ export default function OtcPrescriptionView({
                 Pembeli Umum
               </span>
             </div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Pelayanan obat bebas langsung tanpa rekam medis — otomatis tercatat sebagai{' '}
-              <strong className="text-slate-800">Pembeli Umum</strong> di riwayat penyerahan.
-            </p>
           </div>
         </div>
 
@@ -356,6 +371,7 @@ export default function OtcPrescriptionView({
             onAddMedicine={handleAddMedicine}
             addLabel="+ Masukkan"
             addedLabel="+ Tambah Lagi"
+            showPrice
           />
 
           {mobileTab === 'catalog' && cart.items.length > 0 && (
@@ -371,7 +387,10 @@ export default function OtcPrescriptionView({
                   </span>
                   <span>Obat di Keranjang</span>
                 </span>
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  {totalSellPrice > 0 && (
+                    <span className="font-bold">{formatRupiah(totalSellPrice)}</span>
+                  )}
                   <span>Lanjut</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </span>
@@ -434,6 +453,12 @@ export default function OtcPrescriptionView({
                     conversionLabel="Konversi FEFO"
                     signaLabel="Aturan Pakai"
                     signaPresets={OTC_SIGNA_PRESETS}
+                    showPrice
+                    unitSellPrice={
+                      priceByMedId.has(item.medicine_id)
+                        ? priceByMedId.get(item.medicine_id)
+                        : item.sell_price
+                    }
                     onUnitChange={cart.changeUnit}
                     onQtyChange={cart.changeQty}
                     onQtySet={cart.setQty}
@@ -457,6 +482,24 @@ export default function OtcPrescriptionView({
                 className="w-full min-h-[40px] text-sm bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 placeholder:text-slate-500 focus:border-[#155ea3] focus:ring-2 focus:ring-[#155ea3]/25"
               />
             </div>
+
+            {cart.items.length > 0 && (
+              <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-slate-700 block">
+                    Total Harga Obat
+                  </span>
+                  {hasUnpricedItems && totalSellPrice > 0 && (
+                    <span className="text-[11px] text-slate-500">
+                      Sebagian obat belum diatur harganya
+                    </span>
+                  )}
+                </div>
+                <span className="text-base font-bold text-[#0f3d6b] tabular-nums">
+                  {totalSellPrice > 0 ? formatRupiah(totalSellPrice) : 'Belum diatur'}
+                </span>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
               <button

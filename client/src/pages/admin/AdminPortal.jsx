@@ -22,6 +22,8 @@ const DEFAULT_NEW_MED_FORM = {
   box_ratio: 100,
   rack_location: 'Rak A-01',
   min_stock_alert: 10,
+  buy_price: 0,
+  sell_price: 0,
   contraindications: ''
 };
 
@@ -219,6 +221,8 @@ export default function AdminPortal({ activeSubTab }) {
       box_ratio: largeUnit ? Number(largeUnit.conversion_ratio) : 100,
       rack_location: med.rack_location || 'Rak A-01',
       min_stock_alert: med.min_stock_alert || 10,
+      buy_price: Number(med.buy_price) || 0,
+      sell_price: Number(med.sell_price) || 0,
       contraindications: med.contraindications || ''
     });
     setAddMedModalOpen(true);
@@ -285,6 +289,8 @@ export default function AdminPortal({ activeSubTab }) {
         min_stock_alert: Number(newMedForm.min_stock_alert) || 10,
         rack_location: newMedForm.rack_location,
         contraindications: newMedForm.contraindications,
+        buy_price: Math.max(0, Math.round(Number(newMedForm.buy_price) || 0)),
+        sell_price: Math.max(0, Math.round(Number(newMedForm.sell_price) || 0)),
         units
       };
 

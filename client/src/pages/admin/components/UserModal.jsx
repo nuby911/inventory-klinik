@@ -110,21 +110,9 @@ function UserFormContent({ userToEdit, onSaved, onClose, setBusy }) {
         </span>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Pilih role staf">
           {[
-            {
-              id: 'dokter',
-              label: 'Dokter',
-              desc: 'Medis & E-Resep'
-            },
-            {
-              id: 'apoteker',
-              label: 'Apoteker',
-              desc: 'Farmasi & Struk'
-            },
-            {
-              id: 'admin',
-              label: 'Admin',
-              desc: 'Logistik & Staf'
-            }
+            { id: 'dokter', label: 'Dokter' },
+            { id: 'apoteker', label: 'Apoteker' },
+            { id: 'admin', label: 'Admin' }
           ].map((opt) => {
             const active = formData.role === opt.id;
             return (
@@ -133,20 +121,17 @@ function UserFormContent({ userToEdit, onSaved, onClose, setBusy }) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFormData((prev) => ({ ...prev, role: opt.id }))}
-                className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                className={`min-h-[40px] px-3 py-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
                   active
                     ? 'border-[#155ea3] bg-[#e8f2fc] ring-1 ring-[#155ea3] text-[#0f3d6b]'
                     : 'border-slate-300 hover:border-slate-400 bg-white text-slate-800'
                 }`}
               >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-xs">{opt.label}</span>
-                  <span
-                    className={`w-2 h-2 rounded-full ${active ? 'bg-[#155ea3]' : 'bg-slate-300'}`}
-                    aria-hidden="true"
-                  />
-                </div>
-                <span className="text-xs text-slate-600 leading-tight">{opt.desc}</span>
+                <span className="font-bold text-xs">{opt.label}</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${active ? 'bg-[#155ea3]' : 'bg-slate-300'}`}
+                  aria-hidden="true"
+                />
               </button>
             );
           })}
@@ -319,11 +304,6 @@ export default function UserModal({ isOpen, onClose, userToEdit, onSaved }) {
       disableClose={busy}
       titleId="modal-user-title"
       title={isEdit ? 'Perbarui Data Staf' : 'Tambah Staf & Akun Baru'}
-      subtitle={
-        isEdit
-          ? `Mengubah informasi akun untuk ${userToEdit.name}`
-          : 'Daftarkan dokter, apoteker, atau staf logistik baru ke sistem klinik'
-      }
       icon={
         <div className="w-9 h-9 rounded-xl bg-[#e8f2fc] text-[#155ea3] border border-[#b7d6f4] flex items-center justify-center">
           {isEdit ? (

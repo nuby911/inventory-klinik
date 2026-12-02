@@ -190,9 +190,6 @@ export default function DashboardAnalytics({ setActiveSubTab }) {
           <h2 className="text-xl font-bold text-[#0f3d6b] tracking-tight">
             Ringkasan Operasional
           </h2>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Status terkini antrean resep dan pemantauan stok obat klinik.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 w-full lg:w-auto">

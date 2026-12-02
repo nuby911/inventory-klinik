@@ -23,7 +23,6 @@ export default function RestockBatchModal({
       disableClose={isSubmitting}
       titleId="restock-batch-modal-title"
       title="Penerimaan / Restock Batch Obat"
-      subtitle="Pencatatan nomor batch, tanggal kedaluwarsa, dan kuantitas stok masuk"
       icon={
         <div className="w-9 h-9 rounded-xl bg-[#e8f2fc] text-[#155ea3] border border-[#b7d6f4] flex items-center justify-center">
           <PackagePlus className="w-4 h-4" aria-hidden="true" />

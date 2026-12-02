@@ -180,9 +180,8 @@ export default function ReportRecapView() {
             <h2 className="text-xl font-bold text-[#0f3d6b] tracking-tight">
               Rekap &amp; Laporan Operasional
             </h2>
-            <p className="text-sm text-slate-600 mt-0.5">
-              Ringkasan peresepan dan pelayanan farmasi untuk periode:{' '}
-              <span className="font-semibold text-[#155ea3]">{periodLabel}</span>
+            <p className="text-xs font-medium text-slate-600 mt-0.5">
+              Periode: <span className="font-semibold text-[#155ea3]">{periodLabel}</span>
             </p>
           </div>
 
@@ -441,14 +440,9 @@ export default function ReportRecapView() {
         {/* Detailed Prescriptions Table */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3 sm:space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Rincian Transaksi Resep ({filteredPrescriptions.length})
-              </h3>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Daftar seluruh resep dan status dispensing pada periode terpilih
-              </p>
-            </div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Rincian Transaksi Resep ({filteredPrescriptions.length})
+            </h3>
 
             <div className="relative w-full sm:w-72 no-print">
               <Search

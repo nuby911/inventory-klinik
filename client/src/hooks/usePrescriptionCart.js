@@ -49,6 +49,7 @@ export function usePrescriptionCart(defaultDosage = '3 x 1 Tablet Sesudah Makan'
             medicine_name: med.name,
             medicine_code: med.code,
             base_unit: med.base_unit,
+            sell_price: Number(med.sell_price) || 0,
             unit_selected: defaultUnit,
             conversion_ratio: unitObj.conversion_ratio,
             quantity_input: 1,

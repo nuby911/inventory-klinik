@@ -188,7 +188,6 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       onClose={onClose}
       titleId="modal-change-password-title"
       title="Ubah Password Akun"
-      subtitle="Perbarui kata sandi untuk keamanan akses klinik"
       maxWidth="max-w-md"
       icon={
         <div className="w-9 h-9 rounded-lg bg-[#e8f2fc] text-[#155ea3] flex items-center justify-center">

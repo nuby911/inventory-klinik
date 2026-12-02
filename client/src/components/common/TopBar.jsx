@@ -24,7 +24,7 @@ const ROLE_SHORTCUTS = {
   ],
   apoteker: [
     { id: 'dashboard', label: 'Dashboard Operasional', desc: 'Ringkasan antrean dan stok obat' },
-    { id: 'queue_dispensing', label: 'Antrean Resep Farmasi', desc: 'Verifikasi 5 benar & penyiapan obat' },
+    { id: 'queue_dispensing', label: 'Antrean Resep Farmasi', desc: 'Penyiapan & penyerahan obat' },
     { id: 'otc_prescription', label: 'Pembelian Umum', desc: 'Pelayanan pembeli umum obat langsung di apotek' },
     { id: 'stock_monitoring', label: 'Peringatan Stok', desc: 'Monitoring obat menipis & stok kritis' },
     { id: 'dispensed_history', label: 'Riwayat Penyerahan', desc: 'Daftar obat yang telah diserahkan' },
@@ -110,96 +110,35 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
   const getSubTabInfo = () => {
     switch (activeSubTab) {
       case 'dashboard':
-        return {
-          title: 'Dashboard Operasional',
-          category: 'Menu Utama',
-          desc: 'Pemantauan real-time antrean resep, ketersediaan stok obat, dan kedaluwarsa batch'
-        };
+        return { title: 'Dashboard Operasional', category: 'Menu Utama' };
       case 'reports':
-        if (currentUser?.role === 'admin') {
-          return {
-            title: 'Laporan Logistik & Inventori',
-            category: 'Menu Utama',
-            desc: 'Rekapitulasi stok obat, penerimaan batch masuk, daftar pengadaan, dan audit kedaluwarsa (FEFO)'
-          };
-        }
-        return {
-          title: 'Rekap & Laporan Operasional',
-          category: 'Menu Utama',
-          desc: 'Rekapitulasi periodik peresepan dan pelayanan farmasi (Harian, Mingguan, Bulanan)'
-        };
+        return currentUser?.role === 'admin'
+          ? { title: 'Laporan Logistik & Inventori', category: 'Menu Utama' }
+          : { title: 'Rekap & Laporan Operasional', category: 'Menu Utama' };
       case 'write_prescription':
-        return {
-          title: 'Konsultasi & Tulis E-Resep',
-          category: 'Pelayanan Medis',
-          desc: 'Peresepan obat elektronik dengan validasi kontraindikasi alergi pasien'
-        };
+        return { title: 'Konsultasi & Tulis E-Resep', category: 'Pelayanan Medis' };
       case 'prescription_history':
-        return {
-          title: 'Riwayat Resep Dokter',
-          category: 'Pelayanan Medis',
-          desc: 'Pemantauan status penyiapan dan penyerahan obat di apotek secara real-time'
-        };
+        return { title: 'Riwayat Resep Dokter', category: 'Pelayanan Medis' };
       case 'medicine_catalog':
-        return {
-          title: 'Katalog & Stok Live Obat',
-          category: 'Pelayanan Medis',
-          desc: 'Informasi sediaan, lokasi rak fisik, dan ketersediaan stok klinik'
-        };
+        return { title: 'Katalog & Stok Live Obat', category: 'Pelayanan Medis' };
       case 'queue_dispensing':
-        return {
-          title: 'Antrean Resep Farmasi',
-          category: 'Instalasi Farmasi',
-          desc: 'Verifikasi 5 Benar Farmasi, pemotongan FEFO, dan cetak struk obat'
-        };
+        return { title: 'Antrean Resep Farmasi', category: 'Instalasi Farmasi' };
       case 'otc_prescription':
-        return {
-          title: 'Pembelian Umum Apotek',
-          category: 'Instalasi Farmasi',
-          desc: 'Pelayanan obat langsung untuk pembeli umum dengan integrasi FEFO & cetak struk'
-        };
+        return { title: 'Pembelian Umum Apotek', category: 'Instalasi Farmasi' };
       case 'stock_monitoring':
-        return {
-          title: 'Peringatan Stok Obat',
-          category: 'Instalasi Farmasi',
-          desc: 'Monitoring obat di bawah batas minimum dan evaluasi stok kritis klinik'
-        };
+        return { title: 'Peringatan Stok Obat', category: 'Instalasi Farmasi' };
       case 'dispensed_history':
-        return {
-          title: 'Riwayat Penyerahan Obat',
-          category: 'Instalasi Farmasi',
-          desc: 'Arsip e-resep yang telah selesai dipotong stok dan diserahkan'
-        };
+        return { title: 'Riwayat Penyerahan Obat', category: 'Instalasi Farmasi' };
       case 'inventory_master':
-        return {
-          title: 'Master Obat & Rasio Multi-Satuan',
-          category: 'Logistik & Gudang',
-          desc: 'Pengaturan hirarki konversi kemasan (Box/Strip/Satuan dasar) dan batas alert'
-        };
+        return { title: 'Master Obat & Satuan', category: 'Logistik & Gudang' };
       case 'restock_batches':
-        return {
-          title: 'Penerimaan Batch Masuk (Restock)',
-          category: 'Logistik & Gudang',
-          desc: 'Pencatatan batch fisik diterima, tanggal ED, dan kalkulasi otomatis ke satuan dasar'
-        };
+        return { title: 'Penerimaan Batch Masuk', category: 'Logistik & Gudang' };
       case 'logistics_overview':
-        return {
-          title: 'Tata Letak Rak & Logistik',
-          category: 'Logistik & Gudang',
-          desc: 'Informasi posisi rak fisik, kapasitas kompartemen, dan rotasi FEFO instalasi farmasi'
-        };
+        return { title: 'Tata Letak Rak & Logistik', category: 'Logistik & Gudang' };
       case 'user_management':
-        return {
-          title: 'Kelola Staf & Akun Pengguna',
-          category: 'Manajemen Klinik',
-          desc: 'Manajemen akun dokter, apoteker, staf logistik, status aktif, dan izin praktik'
-        };
+        return { title: 'Kelola Staf & Akun Pengguna', category: 'Manajemen Klinik' };
       default:
-        return {
-          title: 'Dashboard Operasional',
-          category: 'Menu Utama',
-          desc: `SIM Farmasi & Klinik Terpadu ${BRAND.name}`
-        };
+        return { title: 'Dashboard Operasional', category: 'Menu Utama' };
     }
   };
 
@@ -502,12 +441,10 @@ export default function TopBar({ activeSubTab, setActiveSubTab, onToggleMobile }
               {info.title}
             </h1>
 
-            <div className="flex items-center gap-1.5 text-xs text-white/85 mt-1 font-medium flex-wrap">
+            <div className="flex items-center gap-1.5 text-xs text-white/85 mt-1 font-medium">
               <Home className="w-3.5 h-3.5 text-white/80 shrink-0" aria-hidden="true" />
               <span>/</span>
               <span>{info.category}</span>
-              <span>·</span>
-              <span className="text-white/80">{info.desc}</span>
             </div>
           </div>
 

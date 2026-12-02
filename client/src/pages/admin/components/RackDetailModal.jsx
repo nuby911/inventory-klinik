@@ -17,7 +17,6 @@ export default function RackDetailModal({ selectedRackDetail, onClose, openResto
       onClose={onClose}
       titleId="rack-detail-modal-title"
       title={`Kompartemen ${selectedRackDetail.rackName}`}
-      subtitle={`${zoneInfo.desc} · ${zoneInfo.label}`}
       topBarClassName={theme.accentBar}
       icon={
         <div

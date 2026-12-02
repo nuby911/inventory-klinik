@@ -81,14 +81,9 @@ export default function StockAlertsTab({ lowStockMeds = [] }) {
       {/* Main Table Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
-          <div>
-            <h2 className="font-bold text-base text-[#0f3d6b]">
-              Peringatan Stok Obat Menipis &amp; Kritis
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Daftar sediaan obat farmasi yang berada di bawah batas minimum dan membutuhkan pengadaan.
-            </p>
-          </div>
+          <h2 className="font-bold text-base text-[#0f3d6b]">
+            Peringatan Stok Obat Menipis &amp; Kritis
+          </h2>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <div className="relative sm:w-56">

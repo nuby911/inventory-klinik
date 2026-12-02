@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, Minus, Plus } from 'lucide-react';
+import { formatRupiah } from '../../utils/brandConfig';
 
 export default function PrescriptionItemCard({
   item,
@@ -9,6 +10,8 @@ export default function PrescriptionItemCard({
   conversionLabel = 'Konversi Stok',
   signaLabel = 'Aturan Pakai (Signa)',
   signaPresets = [],
+  showPrice = false,
+  unitSellPrice,
   onUnitChange,
   onQtyChange,
   onQtySet,
@@ -16,6 +19,8 @@ export default function PrescriptionItemCard({
   onRemove
 }) {
   const idPrefix = `rx-item-${item.medicine_id}-${index}`;
+  const resolvedSellPrice = Number(unitSellPrice ?? item.sell_price) || 0;
+  const itemSubtotal = resolvedSellPrice * (Number(item.quantity_base_unit) || 0);
 
   return (
     <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
@@ -104,6 +109,21 @@ export default function PrescriptionItemCard({
           </div>
         </div>
       </div>
+
+      {showPrice && (
+        <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs tabular-nums">
+          {resolvedSellPrice > 0 ? (
+            <>
+              <span className="text-slate-600">
+                @ {formatRupiah(resolvedSellPrice)} /{item.base_unit}
+              </span>
+              <span className="font-bold text-slate-900">{formatRupiah(itemSubtotal)}</span>
+            </>
+          ) : (
+            <span className="text-slate-500">Harga belum diatur</span>
+          )}
+        </div>
+      )}
 
       <div>
         <label

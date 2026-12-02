@@ -777,6 +777,59 @@ const INDONESIAN_MEDICINES = [
   }
 ];
 
+// Harga referensi pasar apotek Indonesia per satuan terkecil (base_unit): [buy_price (modal PBF), sell_price (eceran apotek)]
+const MARKET_PRICES_BY_CODE = {
+  'MED-PCT-500': [300, 500],
+  'MED-AMX-500': [600, 900],
+  'MED-CFX-100': [1400, 2000],
+  'MED-CTZ-10': [350, 600],
+  'MED-IBU-SYR': [8000, 12000],
+  'MED-AMB-SYR': [7000, 10000],
+  'MED-HYD-CRM': [6500, 9500],
+  'MED-DEX-05': [200, 350],
+  'MED-PAN-BLU': [1100, 1400],
+  'MED-PAN-RED': [1200, 1500],
+  'MED-BDX-REG': [400, 550],
+  'MED-BDX-MIG': [550, 800],
+  'MED-SNM-TAB': [450, 700],
+  'MED-SNM-SYR': [18000, 23000],
+  'MED-BIO-500': [550, 800],
+  'MED-PRM-TAB': [550, 800],
+  'MED-MXG-FLU': [650, 900],
+  'MED-DCL-TAB': [550, 800],
+  'MED-PCD-FLU': [600, 850],
+  'MED-TLK-ANG': [3600, 4500],
+  'MED-ATG-JRG': [3000, 4000],
+  'MED-KMX-HRB': [2000, 2800],
+  'MED-PMG-TAB': [750, 1000],
+  'MED-PMG-SUS': [2200, 3000],
+  'MED-MYL-TAB': [750, 1000],
+  'MED-MYL-SYR': [40000, 50000],
+  'MED-ATD-DOEN': [200, 350],
+  'MED-DPT-KAP': [500, 700],
+  'MED-ENT-TAB': [700, 950],
+  'MED-ORL-200': [700, 1200],
+  'MED-OMP-20': [500, 800],
+  'MED-LNS-30': [950, 1400],
+  'MED-BTD-60': [36000, 46000],
+  'MED-BPL-GEL': [26000, 34000],
+  'MED-SLP-88': [11500, 15000],
+  'MED-IST-REG': [13000, 17000],
+  'MED-RHT-REG': [13500, 17500],
+  'MED-MKP-60': [20000, 26000],
+  'MED-SLP-KYO': [6000, 8000],
+  'MED-ENV-C': [5000, 6500],
+  'MED-SNG-KAP': [1800, 2300],
+  'MED-IMB-FRC': [6500, 8200],
+  'MED-AML-05': [300, 500],
+  'MED-AML-10': [450, 700],
+  'MED-MTF-500': [300, 500],
+  'MED-GLM-02': [600, 900],
+  'MED-SMV-20': [500, 800],
+  'MED-ALP-100': [300, 500],
+  'MED-CPX-500': [700, 1000]
+};
+
 function populateIndonesianMedicines() {
   // Fast idempotency check: skip re-running ~180 seed statements on every dev reload once populated
   const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM medicines').get().cnt;
@@ -785,14 +838,16 @@ function populateIndonesianMedicines() {
   console.log(`Menginjeksikan ${INDONESIAN_MEDICINES.length} obat populer & esensial Indonesia ke database Klinik El Medika...`);
 
   const insertMed = db.prepare(`
-    INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode, buy_price, sell_price)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const updateMed = db.prepare(`
     UPDATE medicines SET 
       bpom_nie = COALESCE(NULLIF(bpom_nie, ''), ?),
-      barcode = COALESCE(NULLIF(barcode, ''), ?)
+      barcode = COALESCE(NULLIF(barcode, ''), ?),
+      buy_price = CASE WHEN buy_price = 0 THEN ? ELSE buy_price END,
+      sell_price = CASE WHEN sell_price = 0 THEN ? ELSE sell_price END
     WHERE code = ?
   `);
 
@@ -815,12 +870,15 @@ function populateIndonesianMedicines() {
 
     for (const med of INDONESIAN_MEDICINES) {
       const existing = checkMed.get(med.code);
+      const [buyPrice, sellPrice] = MARKET_PRICES_BY_CODE[med.code] || [0, 0];
       let medId;
 
       if (existing) {
         updateMed.run(
           med.bpom_nie || null,
           med.barcode || null,
+          buyPrice,
+          sellPrice,
           med.code
         );
         medId = existing.id;
@@ -836,7 +894,9 @@ function populateIndonesianMedicines() {
           med.rack_location,
           med.contraindications,
           med.bpom_nie,
-          med.barcode
+          med.barcode,
+          buyPrice,
+          sellPrice
         );
         medId = info.lastInsertRowid;
         addedCount++;
@@ -889,5 +949,7 @@ function populateIndonesianMedicines() {
 if (require.main === module) {
   populateIndonesianMedicines();
 }
+
+populateIndonesianMedicines.MARKET_PRICES_BY_CODE = MARKET_PRICES_BY_CODE;
 
 module.exports = populateIndonesianMedicines;

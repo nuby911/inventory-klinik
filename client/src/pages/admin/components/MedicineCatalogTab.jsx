@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, RefreshCw, Search, ArrowUpDown } from 'lucide-react';
-import { formatRackLabel } from '../../../utils/brandConfig';
+import { formatRackLabel, formatRupiah } from '../../../utils/brandConfig';
 import { usePagination } from '../../../hooks/usePagination';
 import { StockStatusBadge } from '../../../components/ui/StatusBadge';
 import PaginationBar from '../../../components/ui/PaginationBar';
@@ -176,6 +176,16 @@ export default function MedicineCatalogTab({
                     {formatRackLabel(med.rack_location)}
                   </span>
                 </div>
+                <div className="flex items-center justify-between text-slate-700">
+                  <span className="text-slate-600">Harga ({med.base_unit}):</span>
+                  {(med.buy_price || 0) === 0 && (med.sell_price || 0) === 0 ? (
+                    <span className="text-slate-500">Belum diatur</span>
+                  ) : (
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      Jual {formatRupiah(med.sell_price || 0)} · Beli {formatRupiah(med.buy_price || 0)}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-between pt-1 gap-2">
@@ -207,60 +217,73 @@ export default function MedicineCatalogTab({
       </div>
 
       {/* Desktop Table View with Sticky Header & Sorting */}
-      <div className="hidden sm:block overflow-x-auto max-h-[640px] overflow-y-auto">
+      <div
+        data-testid="catalog-table-wrapper"
+        className="hidden sm:block overflow-x-auto max-h-[640px] overflow-y-auto"
+      >
         <table className="w-full text-left text-sm text-slate-700 border-collapse">
-          <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 font-bold uppercase text-xs border-y border-slate-200">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 font-bold uppercase text-[11px] tracking-wide border-y border-slate-200">
             <tr>
-              <th className="py-2 px-3.5">
+              <th className="py-2 px-2.5">
                 <button
                   type="button"
                   onClick={() => toggleSort('name')}
-                  className="inline-flex items-center gap-1 min-h-[28px] py-1 hover:text-[#0f3d6b] cursor-pointer uppercase"
+                  className="inline-flex items-center gap-1 min-h-[28px] py-1 hover:text-[#0f3d6b] cursor-pointer uppercase whitespace-nowrap"
                 >
-                  <span>Kode &amp; Nama Obat</span>
+                  <span>Kode &amp; Nama</span>
                   <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </th>
-              <th className="py-2 px-3 whitespace-nowrap">Kategori &amp; Rak</th>
-              <th className="py-2 px-3.5">Konversi Satuan Berjenjang</th>
-              <th className="py-2 px-3.5 whitespace-nowrap">
+              <th className="py-2 px-2 whitespace-nowrap">Kategori &amp; Rak</th>
+              <th className="py-2 px-2 whitespace-nowrap">Konversi</th>
+              <th className="py-2 px-2.5 whitespace-nowrap">Harga Beli / Jual</th>
+              <th className="py-2 px-2.5 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort('stock')}
-                  className="inline-flex items-center gap-1 min-h-[28px] py-1 hover:text-[#0f3d6b] cursor-pointer uppercase"
+                  className="inline-flex items-center gap-1 min-h-[28px] py-1 hover:text-[#0f3d6b] cursor-pointer uppercase whitespace-nowrap"
                 >
                   <span>Total Stok</span>
                   <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </th>
-              <th className="py-2 px-3 whitespace-nowrap">
+              <th className="py-2 px-2 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort('status')}
-                  className="inline-flex items-center gap-1 min-h-[28px] py-1 hover:text-[#0f3d6b] cursor-pointer uppercase"
+                  className="inline-flex items-center gap-1 min-h-[28px] py-1 hover:text-[#0f3d6b] cursor-pointer uppercase whitespace-nowrap"
                 >
                   <span>Status</span>
                   <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </th>
-              <th className="py-2 px-3.5 text-right whitespace-nowrap">Aksi</th>
+              <th className="py-2 px-2.5 text-right whitespace-nowrap">Aksi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {paginatedMeds.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-600 text-sm">
+                <td colSpan={7} className="py-10 text-center text-slate-600 text-sm">
                   Tidak ada obat yang cocok dengan filter pencarian.
                 </td>
               </tr>
             ) : (
-              paginatedMeds.map((med) => (
+              paginatedMeds.map((med) => {
+                const buyPrice = Number(med.buy_price) || 0;
+                const sellPrice = Number(med.sell_price) || 0;
+                const hasPrice = buyPrice > 0 || sellPrice > 0;
+                const marginPct =
+                  buyPrice > 0 && sellPrice > 0
+                    ? Math.round(((sellPrice - buyPrice) / buyPrice) * 100)
+                    : null;
+                const conversionUnits = (med.units || []).filter((u) => u.conversion_ratio > 1);
+                return (
                 <tr key={med.id} className="hover:bg-slate-50/80 transition">
-                  <td className="py-3 px-3.5">
-                    <div className="font-semibold text-slate-900">{med.name}</div>
-                    <div className="font-mono text-xs text-slate-600">{med.code}</div>
+                  <td className="py-2.5 px-2.5 min-w-[175px] max-w-[230px]">
+                    <div className="font-semibold text-slate-900 leading-snug">{med.name}</div>
+                    <div className="font-mono text-xs text-slate-500 mt-0.5">{med.code}</div>
                   </td>
-                  <td className="py-3 px-3 whitespace-nowrap">
+                  <td className="py-2.5 px-2 whitespace-nowrap">
                     <span className="text-xs font-semibold uppercase text-slate-800">
                       {med.category}
                     </span>
@@ -268,41 +291,62 @@ export default function MedicineCatalogTab({
                       {formatRackLabel(med.rack_location)}
                     </div>
                   </td>
-                  <td className="py-3 px-3.5">
-                    <div className="flex flex-wrap items-center gap-1 font-mono text-xs text-slate-700">
-                      {med.units &&
-                        med.units.map((u, uIdx) => (
-                          <React.Fragment key={u.unit_name || uIdx}>
-                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 whitespace-nowrap">
-                              {u.conversion_ratio > 1
-                                ? `1 ${u.unit_name} = ${u.conversion_ratio} ${med.base_unit}`
-                                : u.unit_name}
-                            </span>
-                            {uIdx < med.units.length - 1 && (
-                              <span className="text-slate-500" aria-hidden="true">→</span>
-                            )}
-                          </React.Fragment>
-                        ))}
+                  <td className="py-2.5 px-2 whitespace-nowrap">
+                    <div className="space-y-0.5 font-mono text-xs text-slate-700 leading-snug">
+                      {conversionUnits.length > 0 ? (
+                        conversionUnits.map((u, uIdx) => (
+                          <div key={u.unit_name || uIdx}>
+                            1 {u.unit_name} = {u.conversion_ratio} {med.base_unit}
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-slate-600">1 {med.base_unit}</div>
+                      )}
                     </div>
                   </td>
-                  <td className="py-3 px-3.5 whitespace-nowrap">
-                    <div className="font-semibold text-slate-900 tabular-nums">
+                  <td className="py-2.5 px-2.5 whitespace-nowrap tabular-nums">
+                    {!hasPrice ? (
+                      <span className="text-xs text-slate-500">Belum diatur</span>
+                    ) : (
+                      <>
+                        <div className="font-semibold text-slate-900 text-xs sm:text-sm">
+                          {sellPrice > 0 ? formatRupiah(sellPrice) : '—'}{' '}
+                          <span className="text-xs font-normal text-slate-500">/{med.base_unit}</span>
+                        </div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          Beli {buyPrice > 0 ? formatRupiah(buyPrice) : '—'}
+                          {marginPct !== null && (
+                            <span
+                              className={`ml-1 font-semibold ${
+                                marginPct < 0 ? 'text-amber-700' : 'text-slate-700'
+                              }`}
+                            >
+                              ({marginPct >= 0 ? '+' : ''}
+                              {marginPct}%)
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-2.5 max-w-[145px]">
+                    <div className="font-semibold text-slate-900 tabular-nums text-xs sm:text-sm leading-snug">
                       {med.breakdownText}
                     </div>
-                    <div className="text-xs text-slate-600 font-mono mt-0.5 tabular-nums">
+                    <div className="text-xs text-slate-500 font-mono mt-0.5 tabular-nums whitespace-nowrap">
                       {med.total_stock} {med.base_unit}
                     </div>
                   </td>
-                  <td className="py-3 px-3 whitespace-nowrap">
+                  <td className="py-2.5 px-2 whitespace-nowrap">
                     <StockStatusBadge status={med.stockStatus} />
                   </td>
-                  <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1.5">
                       {openEditMedModal && (
                         <button
                           type="button"
                           onClick={() => openEditMedModal(med)}
-                          className="min-h-[34px] px-3 py-1 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg text-xs font-semibold cursor-pointer transition"
+                          className="min-h-[34px] px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg text-xs font-semibold cursor-pointer transition"
                         >
                           Edit
                         </button>
@@ -310,14 +354,15 @@ export default function MedicineCatalogTab({
                       <button
                         type="button"
                         onClick={() => openRestock(med)}
-                        className="min-h-[34px] px-3 py-1 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-lg text-xs font-semibold cursor-pointer transition shadow-2xs whitespace-nowrap"
+                        className="min-h-[34px] px-2.5 py-1 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-lg text-xs font-semibold cursor-pointer transition shadow-2xs whitespace-nowrap"
                       >
                         + Restock
                       </button>
                     </div>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

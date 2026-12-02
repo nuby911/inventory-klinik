@@ -31,14 +31,9 @@ export default function RestockBatchesTab({ batches = [], openRestock, loadAllDa
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
-        <div>
-          <h2 className="font-bold text-base text-[#0f3d6b]">
-            Daftar Batch Obat Fisik di Rak ({filteredBatches.length})
-          </h2>
-          <p className="text-xs text-slate-600 mt-0.5">
-            Pelacakan nomor batch, tanggal kedaluwarsa (FEFO), dan lokasi rak fisik.
-          </p>
-        </div>
+        <h2 className="font-bold text-base text-[#0f3d6b]">
+          Daftar Batch Obat Fisik di Rak ({filteredBatches.length})
+        </h2>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <div className="relative sm:w-56">

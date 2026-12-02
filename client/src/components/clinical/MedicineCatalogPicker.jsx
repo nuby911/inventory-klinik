@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Pill, Search, Check } from 'lucide-react';
-import { formatRackLabel } from '../../utils/brandConfig';
+import { formatRackLabel, formatRupiah } from '../../utils/brandConfig';
 import { usePagination } from '../../hooks/usePagination';
 import PaginationBar from '../ui/PaginationBar';
 
@@ -26,7 +26,8 @@ export default function MedicineCatalogPicker({
   addLabel = 'Pilih',
   addedLabel = '+ Tambah Lagi',
   searchPlaceholder = 'Cari nama obat, kode, atau rak...',
-  pageSize = 10
+  pageSize = 10,
+  showPrice = false
 }) {
   const {
     currentPage: safePage,
@@ -164,9 +165,25 @@ export default function MedicineCatalogPicker({
                 </div>
 
                 <div className="mt-2 pt-2 sm:mt-2.5 sm:pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-600 font-medium truncate">
-                    {med.breakdownText || `${med.total_stock} ${med.base_unit}`}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="text-slate-600 font-medium block truncate">
+                      {med.breakdownText || `${med.total_stock} ${med.base_unit}`}
+                    </span>
+                    {showPrice && (
+                      <span className="block mt-0.5 tabular-nums">
+                        {(Number(med.sell_price) || 0) > 0 ? (
+                          <>
+                            <span className="font-semibold text-slate-900">
+                              {formatRupiah(med.sell_price)}
+                            </span>{' '}
+                            <span className="text-slate-500">/{med.base_unit}</span>
+                          </>
+                        ) : (
+                          <span className="text-slate-500">Harga belum diatur</span>
+                        )}
+                      </span>
+                    )}
+                  </div>
 
                   {contra ? (
                     <span className="text-xs font-semibold text-rose-900 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg shrink-0">

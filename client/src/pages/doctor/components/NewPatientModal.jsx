@@ -201,7 +201,6 @@ export default function NewPatientModal({ isOpen, onClose, onCreatePatient, isCr
       disableClose={isCreating}
       titleId="new-patient-modal-title"
       title="Daftarkan Pasien Baru"
-      subtitle="Masukkan data identitas dan alergi pasien untuk memulai peresepan"
       icon={
         <div className="w-9 h-9 rounded-xl bg-[#e8f2fc] text-[#155ea3] border border-[#b7d6f4] flex items-center justify-center">
           <UserPlus className="w-4 h-4" aria-hidden="true" />

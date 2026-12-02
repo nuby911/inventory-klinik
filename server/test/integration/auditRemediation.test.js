@@ -818,11 +818,299 @@ describe('Audit Remediation Verification (WebSocket, Reports, Stock Consistency,
       assert.strictEqual(persisted.status, 'completed');
 
       const userVersion = db.pragma('user_version', { simple: true });
-      assert.strictEqual(userVersion, 2);
+      assert.strictEqual(userVersion, 5);
       const fefoIdx = db.prepare(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_batches_med_active_fefo'"
       ).get();
-      assert.ok(fefoIdx, 'Partial FEFO covering index must exist after migration v2');
+      assert.ok(fefoIdx, 'Partial FEFO covering index must exist after migration');
+    });
+  });
+
+  describe('11. Admin-Only Medicine Pricing & Logistics Inventory Valuation', () => {
+    it('should store buy_price & sell_price on create/update, preserve on omitted update, and reject invalid values', async () => {
+      // Reject negative / non-integer prices
+      for (const badPayload of [
+        { buy_price: -100, sell_price: 500 },
+        { buy_price: 350.5, sell_price: 500 },
+        { buy_price: 350, sell_price: -1 },
+        { buy_price: 'abc', sell_price: 500 }
+      ]) {
+        const badRes = await fetch(`${serverInfo.url}/api/medicines`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+          body: JSON.stringify({
+            code: 'MED-PRICE-BAD',
+            name: 'Obat Harga Invalid',
+            category: 'padat',
+            base_unit: 'Tablet',
+            ...badPayload
+          })
+        });
+        assert.strictEqual(badRes.status, 400, `Invalid payload ${JSON.stringify(badPayload)} must return 400`);
+      }
+
+      // Create medicine with buy_price & sell_price
+      const createRes = await fetch(`${serverInfo.url}/api/medicines`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({
+          code: 'MED-PRICE-01',
+          name: 'Vitamin C 500mg',
+          category: 'padat',
+          base_unit: 'Tablet',
+          buy_price: 350,
+          sell_price: 500
+        })
+      });
+      assert.strictEqual(createRes.status, 201);
+      const medId = (await createRes.json()).medicineId;
+
+      // Update unrelated field without sending prices -> prices must be preserved
+      const patchRes = await fetch(`${serverInfo.url}/api/medicines/${medId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({ rack_location: 'Rak A-09' })
+      });
+      assert.strictEqual(patchRes.status, 200);
+      const patchBody = await patchRes.json();
+      assert.strictEqual(patchBody.data.buy_price, 350);
+      assert.strictEqual(patchBody.data.sell_price, 500);
+
+      // Update prices explicitly (including sell_price < buy_price allowed as non-blocking)
+      const updateRes = await fetch(`${serverInfo.url}/api/medicines/${medId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({ buy_price: 400, sell_price: 300 })
+      });
+      assert.strictEqual(updateRes.status, 200);
+      const updateBody = await updateRes.json();
+      assert.strictEqual(updateBody.data.buy_price, 400);
+      assert.strictEqual(updateBody.data.sell_price, 300);
+    });
+
+    it('should expose buy_price & sell_price to admin, sell_price-only to apoteker, and omit both for dokter', async () => {
+      db.prepare('UPDATE medicines SET buy_price = 250, sell_price = 450 WHERE id = 1').run();
+
+      // Admin sees both buy_price and sell_price on list and detail
+      const adminListRes = await fetch(`${serverInfo.url}/api/medicines`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(adminListRes.status, 200);
+      const adminMed1 = (await adminListRes.json()).data.find((m) => m.id === 1);
+      assert.strictEqual(adminMed1.buy_price, 250);
+      assert.strictEqual(adminMed1.sell_price, 450);
+
+      const adminDetailRes = await fetch(`${serverInfo.url}/api/medicines/1`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      const adminDetail = (await adminDetailRes.json()).data;
+      assert.strictEqual(adminDetail.buy_price, 250);
+      assert.strictEqual(adminDetail.sell_price, 450);
+
+      // Apoteker sees sell_price ONLY — buy_price key must be completely absent
+      const pharmListRes = await fetch(`${serverInfo.url}/api/medicines`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(pharmListRes.status, 200);
+      const pharmMed1 = (await pharmListRes.json()).data.find((m) => m.id === 1);
+      assert.strictEqual('buy_price' in pharmMed1, false, 'apoteker list must not receive buy_price');
+      assert.strictEqual(pharmMed1.sell_price, 450);
+
+      const pharmDetailRes = await fetch(`${serverInfo.url}/api/medicines/1`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(pharmDetailRes.status, 200);
+      const pharmDetail = (await pharmDetailRes.json()).data;
+      assert.strictEqual('buy_price' in pharmDetail, false, 'apoteker detail must not receive buy_price');
+      assert.strictEqual(pharmDetail.sell_price, 450);
+
+      // Dokter must NOT receive buy_price or sell_price keys at all
+      const docListRes = await fetch(`${serverInfo.url}/api/medicines`, {
+        headers: { 'x-user-role': 'dokter', 'x-user-id': '1' }
+      });
+      assert.strictEqual(docListRes.status, 200);
+      const docMed1 = (await docListRes.json()).data.find((m) => m.id === 1);
+      assert.strictEqual('buy_price' in docMed1, false, 'dokter list must not receive buy_price');
+      assert.strictEqual('sell_price' in docMed1, false, 'dokter list must not receive sell_price');
+
+      const docDetailRes = await fetch(`${serverInfo.url}/api/medicines/1`, {
+        headers: { 'x-user-role': 'dokter', 'x-user-id': '1' }
+      });
+      assert.strictEqual(docDetailRes.status, 200);
+      const docDetail = (await docDetailRes.json()).data;
+      assert.strictEqual('buy_price' in docDetail, false, 'dokter detail must not receive buy_price');
+      assert.strictEqual('sell_price' in docDetail, false, 'dokter detail must not receive sell_price');
+    });
+
+    it('should lock unit_sell_price snapshot at dispense (including locked Rp 0), keep legacy NULL fallback, and hide prices from dokter on prescription/etiket', async () => {
+      db.prepare('UPDATE medicines SET buy_price = 400, sell_price = 750 WHERE id = 1').run();
+      db.prepare('UPDATE medicines SET buy_price = 0, sell_price = 0 WHERE id = 2').run();
+
+      // Create standard prescription (Dokter) with Med 1 (1 Strip = 10 Butir) & Med 2 (5 Butir)
+      const rxRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'dokter', 'x-user-id': '1' },
+        body: JSON.stringify({
+          patient_id: 2,
+          items: [
+            { medicine_id: 1, unit_selected: 'Strip', quantity_input: 1, dosage_instruction: '3 x 1 Tablet' },
+            { medicine_id: 2, unit_selected: 'Butir', quantity_input: 5, dosage_instruction: '3 x 1 Kapsul' }
+          ]
+        })
+      });
+      assert.strictEqual(rxRes.status, 201);
+      const rxId = (await rxRes.json()).data.id;
+
+      // Dokter must NOT see pricing fields on prescription detail or etiket
+      const docDetail = (await (await fetch(`${serverInfo.url}/api/prescriptions/${rxId}`, {
+        headers: { 'x-user-role': 'dokter', 'x-user-id': '1' }
+      })).json()).data;
+      assert.strictEqual('total_sell_price' in docDetail, false);
+      assert.strictEqual('has_unpriced_items' in docDetail, false);
+      assert.strictEqual('unit_sell_price' in docDetail.items[0], false);
+      assert.strictEqual('subtotal' in docDetail.items[0], false);
+
+      const docEtiketRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/etiket`, {
+        headers: { 'x-user-role': 'dokter', 'x-user-id': '1' }
+      });
+      assert.strictEqual(docEtiketRes.status, 403, 'dokter must be forbidden from accessing etiket endpoint');
+
+      // Apoteker sees live sell_price on pending prescription (750 * 10 = 7500; Med 2 unpriced = 0)
+      const pendingDetail = (await (await fetch(`${serverInfo.url}/api/prescriptions/${rxId}`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      })).json()).data;
+      assert.strictEqual(pendingDetail.total_sell_price, 7500);
+      assert.strictEqual(pendingDetail.has_unpriced_items, true);
+      const pendingMed1 = pendingDetail.items.find((it) => it.medicine_id === 1);
+      const pendingMed2 = pendingDetail.items.find((it) => it.medicine_id === 2);
+      assert.strictEqual(pendingMed1.unit_sell_price, 750);
+      assert.strictEqual(pendingMed1.subtotal, 7500);
+      assert.strictEqual(pendingMed2.unit_sell_price, 0);
+      assert.strictEqual(pendingMed2.subtotal, 0);
+
+      // Admin updates Med 1 sell_price BEFORE dispense -> pending prescription reflects updated 800
+      const preUpdateRes = await fetch(`${serverInfo.url}/api/medicines/1`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'admin', 'x-user-id': '3' },
+        body: JSON.stringify({ sell_price: 800 })
+      });
+      assert.strictEqual(preUpdateRes.status, 200);
+      const pendingAfterPriceChange = (await (await fetch(`${serverInfo.url}/api/prescriptions/${rxId}`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      })).json()).data;
+      assert.strictEqual(pendingAfterPriceChange.total_sell_price, 8000);
+
+      // Apoteker dispenses -> atomically locks Med 1 at 800 and Med 2 at 0
+      const dispRes = await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/dispense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      });
+      assert.strictEqual(dispRes.status, 200);
+
+      // Admin changes prices AFTER dispense -> completed prescription & receipt MUST remain locked at 800 and 0
+      db.prepare('UPDATE medicines SET sell_price = 1200 WHERE id = 1').run();
+      db.prepare('UPDATE medicines SET sell_price = 900 WHERE id = 2').run();
+
+      const completedDetail = (await (await fetch(`${serverInfo.url}/api/prescriptions/${rxId}`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      })).json()).data;
+      assert.strictEqual(completedDetail.total_sell_price, 8000);
+      assert.strictEqual(completedDetail.has_unpriced_items, true);
+      assert.strictEqual(completedDetail.items.find((it) => it.medicine_id === 1).unit_sell_price, 800);
+      assert.strictEqual(completedDetail.items.find((it) => it.medicine_id === 2).unit_sell_price, 0);
+
+      const completedEtiket = (await (await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/etiket`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      })).json()).data;
+      const etiketMed1 = completedEtiket.find((it) => it.medicineName === 'Paracetamol 500mg');
+      const etiketMed2 = completedEtiket.find((it) => it.medicineName === 'Amoxicillin 500mg');
+      assert.strictEqual(etiketMed1.unitSellPrice, 800);
+      assert.strictEqual(etiketMed1.quantityBaseUnit, 10);
+      assert.strictEqual(etiketMed1.baseUnit, 'Butir');
+      assert.strictEqual(etiketMed1.subtotal, 8000);
+      assert.strictEqual(etiketMed2.unitSellPrice, 0);
+      assert.strictEqual(etiketMed2.subtotal, 0);
+
+      // Simulate pre-v5 legacy completed row with unit_sell_price IS NULL -> falls back cleanly to current medicines.sell_price (1200)
+      db.prepare('UPDATE prescription_items SET unit_sell_price = NULL WHERE prescription_id = ? AND medicine_id = 1').run(rxId);
+      const legacyEtiket = (await (await fetch(`${serverInfo.url}/api/prescriptions/${rxId}/etiket`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      })).json()).data;
+      const legacyMed1 = legacyEtiket.find((it) => it.medicineName === 'Paracetamol 500mg');
+      assert.strictEqual(legacyMed1.unitSellPrice, 1200);
+      assert.strictEqual(legacyMed1.subtotal, 12000);
+    });
+
+    it('should lock unit_sell_price snapshot on OTC direct_dispense and return accurate receipt pricing', async () => {
+      db.prepare('UPDATE medicines SET buy_price = 300, sell_price = 600 WHERE id = 1').run();
+
+      const otcRes = await fetch(`${serverInfo.url}/api/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-role': 'apoteker', 'x-user-id': '2' },
+        body: JSON.stringify({
+          prescription_type: 'otc',
+          direct_dispense: true,
+          patient_name: 'Pembeli Umum',
+          items: [{ medicine_id: 1, unit_selected: 'Strip', quantity_input: 2, dosage_instruction: '3 x 1 Tablet' }]
+        })
+      });
+      assert.strictEqual(otcRes.status, 201);
+      const otcBody = await otcRes.json();
+      assert.strictEqual(otcBody.dispensed, true);
+      const otcRxId = otcBody.data.id;
+
+      // Raise price immediately after OTC sale -> receipt must preserve 600/Butir * 20 = 12000
+      db.prepare('UPDATE medicines SET sell_price = 1000 WHERE id = 1').run();
+
+      const otcEtiket = (await (await fetch(`${serverInfo.url}/api/prescriptions/${otcRxId}/etiket`, {
+        headers: { 'x-user-role': 'apoteker', 'x-user-id': '2' }
+      })).json()).data;
+      assert.strictEqual(otcEtiket.length, 1);
+      assert.strictEqual(otcEtiket[0].unitSellPrice, 600);
+      assert.strictEqual(otcEtiket[0].quantityBaseUnit, 20);
+      assert.strictEqual(otcEtiket[0].baseUnit, 'Butir');
+      assert.strictEqual(otcEtiket[0].subtotal, 12000);
+      assert.strictEqual('buy_price' in otcEtiket[0], false);
+    });
+
+    it('should compute accurate sellable-only inventory valuation and unpriced count in logistics report', async () => {
+      // Med 1 has 150 active sellable units in test fixtures; set price 200 / 350
+      // Med 2 has 40 active sellable units; set price 1000 / 1500
+      // Med 3 has 0 active units + add 500 EXPIRED units with price 9999 -> must be ignored in valuation!
+      db.prepare('UPDATE medicines SET buy_price = 200, sell_price = 350 WHERE id = 1').run();
+      db.prepare('UPDATE medicines SET buy_price = 1000, sell_price = 1500 WHERE id = 2').run();
+      db.prepare('UPDATE medicines SET buy_price = 9999, sell_price = 12000 WHERE id = 3').run();
+      db.prepare(`
+        INSERT INTO medicine_batches (id, medicine_id, batch_number, expired_date, stock_qty, rack_location, distributor)
+        VALUES (60, 3, 'BCH-EXP-VAL', '2020-01-01', 500, 'Rak B-04', 'Test Dist')
+      `).run();
+
+      // Add a 4th medicine with default unpriced (0/0)
+      db.prepare(`
+        INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location)
+        VALUES ('MED-UNPRICED', 'Obat Tanpa Harga', 'padat', 'Tablet', 0, 10, 'Rak A-01')
+      `).run();
+
+      // Expected sellable valuation:
+      // Med 1: 150 active units (200 / 350) -> 30000 / 52500
+      // Med 2: 100 active units (1000 / 1500) -> 100000 / 150000
+      // Med 3: 0 active + 500 expired -> 0 / 0 (expired ignored!)
+      // Buy = 130000, Sell = 202500, Margin = 72500
+      const res = await fetch(`${serverInfo.url}/api/reports/logistics?period=all`, {
+        headers: { 'x-user-role': 'admin', 'x-user-id': '3' }
+      });
+      assert.strictEqual(res.status, 200);
+      const body = await res.json();
+      assert.strictEqual(body.data.metrics.totalInventoryBuyValue, 130000);
+      assert.strictEqual(body.data.metrics.totalInventorySellValue, 202500);
+      assert.strictEqual(body.data.metrics.totalInventoryMargin, 72500);
+      assert.strictEqual(body.data.metrics.unpricedMedicineCount, 1);
+
+      const med1Row = body.data.inventoryMovement.find((m) => m.id === 1);
+      assert.strictEqual(med1Row.buy_price, 200);
+      assert.strictEqual(med1Row.sell_price, 350);
+      assert.strictEqual(med1Row.stock_buy_value, 30000);
+      assert.strictEqual(med1Row.stock_sell_value, 52500);
     });
   });
 });

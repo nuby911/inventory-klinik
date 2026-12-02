@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import {
   Clock,
   ClipboardList,
-  ClipboardCheck,
   Pill,
   FlaskConical,
   AlertTriangle,
@@ -26,24 +25,13 @@ import { PrescriptionStatusBadge } from '../../components/ui/StatusBadge';
 import StockAlertsTab from './components/StockAlertsTab';
 import DispensedHistoryTab from './components/DispensedHistoryTab';
 import { formatTimeWIB, formatDateTimeWIB, timeAgo } from '../../utils/dateUtils';
-import { formatRackLabel, formatDoctorDisplay, formatPharmacistDisplay } from '../../utils/brandConfig';
+import {
+  formatRackLabel,
+  formatDoctorDisplay,
+  formatPharmacistDisplay,
+  formatRupiah
+} from '../../utils/brandConfig';
 import { isOtcPrescription } from '../../utils/clinicalUtils';
-
-const EMPTY_CHECKLIST = {
-  patient: false,
-  medicine: false,
-  dose: false,
-  time: false,
-  route: false
-};
-
-const FIVE_RIGHTS = [
-  { key: 'patient', label: '1. Benar Pasien' },
-  { key: 'medicine', label: '2. Benar Obat' },
-  { key: 'dose', label: '3. Benar Dosis' },
-  { key: 'time', label: '4. Benar Waktu' },
-  { key: 'route', label: '5. Benar Rute' }
-];
 
 export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
   const { socket } = useSocket();
@@ -54,8 +42,6 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
   const [refreshing, setRefreshing] = useState(false);
   const [filterStatus, setFilterStatus] = useState('all');
   const [pharmacyMobileTab, setPharmacyMobileTab] = useState('queue');
-
-  const [checklist, setChecklist] = useState(EMPTY_CHECKLIST);
 
   const [etiketOpen, setEtiketOpen] = useState(false);
   const [etiketData, setEtiketData] = useState(null);
@@ -102,7 +88,6 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       const res = await api.getPrescriptionById(id);
       if (reqId !== detailReqIdRef.current) return;
       setSelectedRx(res.data);
-      setChecklist(EMPTY_CHECKLIST);
     } catch (err) {
       console.error(err);
     }
@@ -145,12 +130,15 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       const result = await fetchQueueAndStock();
       setPrescriptions(result.prescriptions);
       setMedicines(result.medicines);
+      if (selectedRxRef.current?.id) {
+        loadRxDetail(selectedRxRef.current.id);
+      }
     } catch (err) {
       console.error(err);
     } finally {
       setRefreshing(false);
     }
-  }, [fetchQueueAndStock]);
+  }, [fetchQueueAndStock, loadRxDetail]);
 
   useEffect(() => {
     if (!socket) return;
@@ -190,6 +178,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       );
       if (selectedRxRef.current && selectedRxRef.current.id === data.prescriptionId) {
         setSelectedRx((prev) => ({ ...prev, status: 'completed' }));
+        loadRxDetail(data.prescriptionId);
       }
     };
     const handleStockUpdated = () => {
@@ -201,6 +190,14 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
             if (active && Array.isArray(res.data)) setMedicines(res.data);
           })
           .catch(() => {});
+        const currentRx = selectedRxRef.current;
+        if (
+          active &&
+          currentRx?.id &&
+          (currentRx.status === 'pending' || currentRx.status === 'preparing')
+        ) {
+          loadRxDetail(currentRx.id);
+        }
       }, 300);
     };
 
@@ -218,12 +215,6 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       socket.off('stock:updated', handleStockUpdated);
     };
   }, [socket, loadRxDetail]);
-
-  const checkedCount = useMemo(
-    () => Object.values(checklist).filter(Boolean).length,
-    [checklist]
-  );
-  const allFiveRightsChecked = checkedCount === FIVE_RIGHTS.length;
 
   const handleStartPreparing = async () => {
     if (!selectedRx || startingPrep) return;
@@ -246,10 +237,6 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
 
   const handleDispense = async () => {
     if (!selectedRx || dispensing) return;
-    if (!allFiveRightsChecked) {
-      setActionError('Selesaikan seluruh 5 verifikasi klinis sebelum penyerahan obat.');
-      return;
-    }
 
     setDispensing(true);
     setActionError(null);
@@ -261,6 +248,7 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
       setPrescriptions((prev) =>
         prev.map((p) => (p.id === rxId ? { ...p, status: 'completed' } : p))
       );
+      loadRxDetail(rxId);
       showTemporarySuccess('Dispensing selesai. Stok obat berhasil dipotong (FEFO).', 5000);
     } catch (err) {
       setActionError(err.message || 'Gagal memproses dispensing');
@@ -329,9 +317,6 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                 <h2 className="font-bold text-sm text-slate-900">
                   Pelayanan Pembelian Umum Apotek
                 </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Layani pembelian obat langsung untuk pembeli umum tanpa periksa dokter dengan integrasi FEFO otomatis.
-                </p>
               </div>
             </div>
             <button
@@ -628,94 +613,80 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                     </h4>
 
                     {selectedRx.items &&
-                      selectedRx.items.map((item, idx) => (
-                        <div
-                          key={item.id || idx}
-                          className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold text-sm text-slate-900">
-                                {item.medicine_name}
-                              </span>
+                      selectedRx.items.map((item, idx) => {
+                        const hasPriceField = typeof item.unit_sell_price === 'number';
+                        const unitPrice = hasPriceField ? item.unit_sell_price : 0;
+                        const itemSubtotal =
+                          typeof item.subtotal === 'number'
+                            ? item.subtotal
+                            : unitPrice * (Number(item.quantity_base_unit) || 0);
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-semibold text-sm text-slate-900">
+                                  {item.medicine_name}
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-600 mt-1 tabular-nums">
+                                Kebutuhan:{' '}
+                                <strong className="text-slate-900">
+                                  {item.quantity_input} {item.unit_selected}
+                                </strong>{' '}
+                                ({item.quantity_base_unit} {item.base_unit}) ·{' '}
+                                {formatRackLabel(item.rack_location)}
+                              </div>
+                              {hasPriceField && (
+                                <div className="text-xs mt-1 tabular-nums">
+                                  {unitPrice > 0 ? (
+                                    <>
+                                      <span className="text-slate-600">
+                                        {formatRupiah(unitPrice)} /{item.base_unit}
+                                      </span>
+                                      <span className="text-slate-400 mx-1.5" aria-hidden="true">·</span>
+                                      <span className="font-bold text-slate-900">
+                                        {formatRupiah(itemSubtotal)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-slate-500">Harga belum diatur</span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                            <div className="text-xs text-slate-600 mt-1 tabular-nums">
-                              Kebutuhan:{' '}
-                              <strong className="text-slate-900">
-                                {item.quantity_input} {item.unit_selected}
-                              </strong>{' '}
-                              ({item.quantity_base_unit} {item.base_unit}) ·{' '}
-                              {formatRackLabel(item.rack_location)}
-                            </div>
+                            <span className="bg-white border border-slate-300 px-3 py-1 rounded-lg text-slate-800 text-xs font-semibold self-start sm:self-auto shrink-0">
+                              {item.dosage_instruction}
+                            </span>
                           </div>
-                          <span className="bg-white border border-slate-300 px-3 py-1 rounded-lg text-slate-800 text-xs font-semibold self-start sm:self-auto shrink-0">
-                            {item.dosage_instruction}
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                   </div>
 
-                  {/* Strict 5 Benar Farmasi Verification (NO "Pilih Semua" shortcut) */}
-                  {selectedRx.status !== 'completed' && selectedRx.status !== 'cancelled' && (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div>
-                          <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                            <ClipboardCheck className="w-4 h-4 text-[#155ea3]" aria-hidden="true" />
-                            <span>Verifikasi Wajib 5 Benar Farmasi</span>
-                          </h4>
-                          <p className="text-xs text-slate-600 mt-0.5">
-                            Periksa dan centang satu per satu setiap poin keselamatan pasien sebelum penyerahan obat.
-                          </p>
-                        </div>
-                        <span
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-700 tabular-nums"
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              allFiveRightsChecked ? 'bg-emerald-500' : 'bg-amber-500'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span>{checkedCount}/5 Terverifikasi</span>
+                  {typeof selectedRx.total_sell_price === 'number' && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-semibold text-slate-700 block">
+                          Total Harga Obat
                         </span>
+                        {selectedRx.has_unpriced_items && selectedRx.total_sell_price > 0 && (
+                          <span className="text-[11px] text-slate-500">
+                            Sebagian obat belum diatur harganya
+                          </span>
+                        )}
                       </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                        {FIVE_RIGHTS.map((chk) => {
-                          const checked = checklist[chk.key];
-                          return (
-                            <label
-                              key={chk.key}
-                              htmlFor={`chk-5b-${chk.key}`}
-                              className={`flex items-center gap-2.5 min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] ${
-                                checked
-                                  ? 'bg-[#e8f2fc] border-[#155ea3] text-[#0f3d6b]'
-                                  : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400'
-                              }`}
-                            >
-                              <input
-                                id={`chk-5b-${chk.key}`}
-                                type="checkbox"
-                                checked={checked}
-                                onChange={(e) =>
-                                  setChecklist((prev) => ({
-                                    ...prev,
-                                    [chk.key]: e.target.checked
-                                  }))
-                                }
-                                className="h-4 w-4 rounded border-slate-400 text-[#155ea3] focus:ring-[#155ea3] cursor-pointer"
-                              />
-                              <span>{chk.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
+                      <span className="text-base font-bold text-[#0f3d6b] tabular-nums">
+                        {selectedRx.total_sell_price > 0
+                          ? formatRupiah(selectedRx.total_sell_price)
+                          : 'Belum diatur'}
+                      </span>
                     </div>
                   )}
 
                   {/* Clean Action Bar */}
-                  <div className="pt-3.5 border-t border-slate-200 space-y-3">
+                  <div className="pt-3.5 border-t border-slate-200">
                     <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
                       <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                         <button
@@ -773,27 +744,17 @@ export default function PharmacyPortal({ activeSubTab, setActiveSubTab }) {
                           <button
                             type="button"
                             onClick={handleDispense}
-                            disabled={dispensing || !allFiveRightsChecked}
+                            disabled={dispensing}
                             className="w-full sm:w-auto min-h-[46px] sm:min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2 bg-[#155ea3] hover:bg-[#0f3d6b] text-white rounded-xl font-semibold text-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-xs sm:whitespace-nowrap transition-[background-color,transform] duration-150 active:scale-[0.98] text-center"
                           >
                             <PackageCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                             <span>
-                              {dispensing
-                                ? 'Memproses...'
-                                : 'Konfirmasi Penyerahan & Potong Stok'}
+                              {dispensing ? 'Memproses...' : 'Serahkan Obat & Potong Stok'}
                             </span>
                           </button>
                         )}
                       </div>
                     </div>
-
-                    {selectedRx.status !== 'completed' &&
-                      selectedRx.status !== 'cancelled' &&
-                      !allFiveRightsChecked && (
-                        <p className="text-xs text-slate-600 text-center sm:text-right">
-                          Lengkapi seluruh 5 ceklis verifikasi farmasi ({checkedCount}/5) untuk mengaktifkan penyerahan obat.
-                        </p>
-                      )}
                   </div>
                 </div>
               ) : (

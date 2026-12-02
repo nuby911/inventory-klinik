@@ -123,19 +123,48 @@ function getPrescriptionById(req, res) {
       return res.status(404).json({ success: false, message: 'Resep tidak ditemukan' });
     }
 
-    const items = db.prepare(`
-      SELECT pi.*, m.name as medicine_name, m.code as medicine_code, m.base_unit, m.rack_location, m.category
+    const canViewSellPrice = req.user?.role === 'apoteker' || req.user?.role === 'admin';
+    const priceSelectSql = canViewSellPrice
+      ? ', COALESCE(pi.unit_sell_price, m.sell_price, 0) AS unit_sell_price'
+      : '';
+
+    const rawItems = db.prepare(`
+      SELECT pi.id, pi.prescription_id, pi.medicine_id, pi.unit_selected,
+             pi.quantity_input, pi.quantity_base_unit, pi.dosage_instruction,
+             pi.is_racikan, pi.racikan_name, pi.notes,
+             m.name AS medicine_name, m.code AS medicine_code, m.base_unit, m.rack_location, m.category
+             ${priceSelectSql}
       FROM prescription_items pi
       JOIN medicines m ON pi.medicine_id = m.id
       WHERE pi.prescription_id = ?
     `).all(id);
 
+    const items = canViewSellPrice
+      ? rawItems.map((it) => {
+          const unitPrice = Number(it.unit_sell_price) || 0;
+          return {
+            ...it,
+            unit_sell_price: unitPrice,
+            subtotal: (Number(it.quantity_base_unit) || 0) * unitPrice
+          };
+        })
+      : rawItems;
+
+    const responseData = canViewSellPrice
+      ? {
+          ...prescription,
+          items,
+          total_sell_price: items.reduce((sum, it) => sum + it.subtotal, 0),
+          has_unpriced_items: items.some((it) => it.unit_sell_price === 0)
+        }
+      : {
+          ...prescription,
+          items
+        };
+
     res.json({
       success: true,
-      data: {
-        ...prescription,
-        items
-      }
+      data: responseData
     });
   } catch (error) {
     console.error('getPrescriptionById error:', error);
@@ -615,10 +644,13 @@ function getEtiketData(req, res) {
     }
 
     const isOtc = isOtcPrescription(prescription);
+    const canViewSellPrice = req.user?.role === 'apoteker' || req.user?.role === 'admin';
 
     const items = db.prepare(`
-      SELECT pi.id AS item_id, pi.medicine_id, pi.unit_selected, pi.quantity_input, pi.dosage_instruction, pi.notes,
-             m.name AS medicine_name, m.category
+      SELECT pi.id AS item_id, pi.medicine_id, pi.unit_selected, pi.quantity_input,
+             pi.quantity_base_unit, pi.dosage_instruction, pi.notes,
+             m.name AS medicine_name, m.category, m.base_unit,
+             COALESCE(pi.unit_sell_price, m.sell_price, 0) AS unit_sell_price
       FROM prescription_items pi
       JOIN medicines m ON pi.medicine_id = m.id
       WHERE pi.prescription_id = ?
@@ -719,7 +751,10 @@ function getEtiketData(req, res) {
         ? 'Gunakan sesuai aturan pakai.'
         : 'Gunakan sesuai petunjuk dokter.';
 
-      return {
+      const unitSellPrice = Number(item.unit_sell_price) || 0;
+      const quantityBaseUnit = Number(item.quantity_base_unit) || 0;
+
+      const baseEtiketItem = {
         itemId: item.item_id,
         clinicName: CLINIC.upper,
         clinicAddress: CLINIC.address,
@@ -745,6 +780,16 @@ function getEtiketData(req, res) {
         etiketType: isExternal ? 'blue' : 'white',
         notes: item.notes || defaultNote
       };
+
+      return canViewSellPrice
+        ? {
+            ...baseEtiketItem,
+            unitSellPrice,
+            quantityBaseUnit,
+            baseUnit: item.base_unit,
+            subtotal: quantityBaseUnit * unitSellPrice
+          }
+        : baseEtiketItem;
     });
 
     res.json({ success: true, data: etiketItems });

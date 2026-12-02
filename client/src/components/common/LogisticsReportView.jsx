@@ -11,7 +11,8 @@ import {
   PackagePlus,
   Warehouse,
   Search,
-  CheckCircle2
+  CheckCircle2,
+  Wallet
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
@@ -21,6 +22,7 @@ import {
   REPORT_PERIOD_OPTIONS,
   formatReportPeriodLabel,
   formatRackLabel,
+  formatRupiah,
   exportToCsv
 } from '../../utils/brandConfig';
 import { usePagination } from '../../hooks/usePagination';
@@ -45,7 +47,13 @@ const EMPTY_METRICS = {
   receivedBatchCount: 0,
   receivedUnitsTotal: 0,
   dispensedUnitsTotal: 0,
-  dispensedEventsCount: 0
+  dispensedEventsCount: 0,
+  totalInventoryBuyValue: 0,
+  totalInventorySellValue: 0,
+  totalInventoryMargin: 0,
+  estimatedDispensedBuyValue: 0,
+  estimatedDispensedSellValue: 0,
+  unpricedMedicineCount: 0
 };
 
 const STOCK_FILTER_TABS = [
@@ -157,7 +165,11 @@ export default function LogisticsReportView() {
       'Batas Minimum',
       'Status Stok',
       'Saran Order',
-      'Rincian Kemasan'
+      'Rincian Kemasan',
+      'Harga Beli (Rp)',
+      'Harga Jual (Rp)',
+      'Nilai Modal Stok (Rp)',
+      'Nilai Jual Stok (Rp)'
     ];
     const rows = inventoryMovement.map((m, idx) => [
       idx + 1,
@@ -172,7 +184,11 @@ export default function LogisticsReportView() {
       m.min_stock_alert || 0,
       m.stockStatus,
       m.recommendedOrderQty || 0,
-      m.breakdownText
+      m.breakdownText,
+      m.buy_price || 0,
+      m.sell_price || 0,
+      m.stock_buy_value || 0,
+      m.stock_sell_value || 0
     ]);
 
     exportToCsv(`${BRAND.logisticsCsvPrefix}_${period}_${selectedDate}.csv`, headers, rows);
@@ -197,9 +213,8 @@ export default function LogisticsReportView() {
             <h2 className="text-xl font-bold text-[#0f3d6b] tracking-tight">
               Laporan Logistik &amp; Inventori Obat
             </h2>
-            <p className="text-sm text-slate-600 mt-0.5">
-              Rekap pengadaan stok, batch masuk, audit kedaluwarsa (FEFO), &amp; posisi rak periode:{' '}
-              <span className="font-semibold text-[#155ea3]">{periodLabel}</span>
+            <p className="text-xs font-medium text-slate-600 mt-0.5">
+              Periode: <span className="font-semibold text-[#155ea3]">{periodLabel}</span>
             </p>
           </div>
 
@@ -331,6 +346,69 @@ export default function LogisticsReportView() {
           subtext={`Keluar FEFO: ${(metrics.dispensedUnitsTotal || 0).toLocaleString('id-ID')} unit`}
           icon={ArrowLeftRight}
         />
+      </div>
+
+      {/* Valuasi Aset Inventori (Khusus Admin) */}
+      <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <Wallet className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+            <h3 className="text-sm font-bold text-slate-900 truncate">
+              Valuasi Aset Stok Layak Jual
+            </h3>
+          </div>
+          {metrics.unpricedMedicineCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50/80 border border-amber-200 px-2.5 py-0.5 rounded-full tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+              <span>{metrics.unpricedMedicineCount} sediaan belum diatur harganya</span>
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-3.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Nilai Modal Stok Aktif
+            </div>
+            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+              {formatRupiah(metrics.totalInventoryBuyValue)}
+            </div>
+            <div className="text-xs text-slate-600 mt-1 tabular-nums">
+              Modal keluar periode: {formatRupiah(metrics.estimatedDispensedBuyValue)}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-3.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Estimasi Nilai Jual Stok
+            </div>
+            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+              {formatRupiah(metrics.totalInventorySellValue)}
+            </div>
+            <div className="text-xs text-slate-600 mt-1 tabular-nums">
+              Nilai jual keluar periode: {formatRupiah(metrics.estimatedDispensedSellValue)}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-3.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Potensi Margin Aset
+            </div>
+            <div
+              className={`text-xl sm:text-2xl font-bold mt-1 tabular-nums ${
+                (metrics.totalInventoryMargin || 0) < 0 ? 'text-amber-800' : 'text-slate-900'
+              }`}
+            >
+              {(metrics.totalInventoryMargin || 0) >= 0 ? '+' : ''}
+              {formatRupiah(metrics.totalInventoryMargin)}
+            </div>
+            <div className="text-xs text-slate-600 mt-1 tabular-nums">
+              {(metrics.totalInventoryBuyValue || 0) > 0
+                ? `Rata-rata ${(((metrics.totalInventoryMargin || 0) / metrics.totalInventoryBuyValue) * 100).toFixed(1)}% dari modal`
+                : 'Atur harga beli & jual di Master Obat'}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Section I & III: Reorder List & Expiry Audit */}
@@ -468,14 +546,9 @@ export default function LogisticsReportView() {
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2 min-w-0">
             <PackagePlus className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-900 truncate">
-                Penerimaan Batch Masuk ({receivedBatches.length} Batch)
-              </h3>
-              <p className="hidden sm:block text-xs text-slate-600 mt-0.5">
-                Rekapitulasi barang datang (restock) yang dicatat ke gudang pada periode terpilih
-              </p>
-            </div>
+            <h3 className="text-sm font-bold text-slate-900 truncate">
+              Penerimaan Batch Masuk ({receivedBatches.length} Batch)
+            </h3>
           </div>
           <span className="text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
             +{(metrics.receivedUnitsTotal || 0).toLocaleString('id-ID')} unit
@@ -571,14 +644,9 @@ export default function LogisticsReportView() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Warehouse className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-900 truncate">
-                Posisi Stok &amp; Pergerakan Keluar per Rak ({filteredMovement.length})
-              </h3>
-              <p className="hidden sm:block text-xs text-slate-600 mt-0.5">
-                Rekap pergerakan unit keluar (FEFO) dan sisa stok layak jual per lokasi rak gudang
-              </p>
-            </div>
+            <h3 className="text-sm font-bold text-slate-900 truncate">
+              Posisi Stok &amp; Pergerakan Keluar per Rak ({filteredMovement.length})
+            </h3>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 no-print">
@@ -657,7 +725,14 @@ export default function LogisticsReportView() {
                     Sisa: {m.sellable_stock} {m.base_unit}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500">{m.breakdownText}</div>
+                <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2 tabular-nums">
+                  <span>{m.breakdownText}</span>
+                  {(m.buy_price > 0 || m.sell_price > 0) && (
+                    <span className="font-semibold text-slate-700 shrink-0">
+                      Modal: {formatRupiah(m.stock_buy_value || 0)}
+                    </span>
+                  )}
+                </div>
               </div>
             ))
           )}
@@ -673,13 +748,14 @@ export default function LogisticsReportView() {
                 <th className="py-3 px-3 whitespace-nowrap">Rak</th>
                 <th className="py-3 px-3 text-right whitespace-nowrap">Keluar Periode</th>
                 <th className="py-3 px-3 text-right whitespace-nowrap">Stok Layak Jual</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">Nilai Modal Stok</th>
                 <th className="py-3 px-3 text-center whitespace-nowrap">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedMovement.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-600 text-sm">
+                  <td colSpan={7} className="py-10 text-center text-slate-600 text-sm">
                     Tidak ada sediaan yang sesuai kriteria filter.
                   </td>
                 </tr>
@@ -710,6 +786,20 @@ export default function LogisticsReportView() {
                         {m.sellable_stock} {m.base_unit}
                       </div>
                       <div className="text-xs text-slate-600">{m.breakdownText}</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                      {m.buy_price > 0 || m.sell_price > 0 ? (
+                        <>
+                          <div className="font-bold text-slate-900">
+                            {formatRupiah(m.stock_buy_value || 0)}
+                          </div>
+                          <div className="text-xs text-slate-600">
+                            Beli {formatRupiah(m.buy_price || 0)} · Jual {formatRupiah(m.sell_price || 0)}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-400">Belum diatur</span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-center whitespace-nowrap">
                       <StockStatusBadge status={m.stockStatus} />

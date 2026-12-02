@@ -208,6 +208,8 @@ function getLogisticsReport(req, res) {
         v.base_unit,
         v.min_stock_alert,
         v.rack_location,
+        v.buy_price,
+        v.sell_price,
         v.sellable_stock,
         v.expired_stock,
         v.physical_stock,
@@ -234,6 +236,11 @@ function getLogisticsReport(req, res) {
     let lowStockCount = 0;
     let dispensedUnitsTotal = 0;
     let dispensedEventsCount = 0;
+    let totalInventoryBuyValue = 0;
+    let totalInventorySellValue = 0;
+    let estimatedDispensedBuyValue = 0;
+    let estimatedDispensedSellValue = 0;
+    let unpricedMedicineCount = 0;
 
     const inventoryMovement = medRows.map((m) => {
       const units = unitsMap.get(m.id) || [];
@@ -242,11 +249,22 @@ function getLogisticsReport(req, res) {
       const expired = Number(m.expired_stock) || 0;
       const dispensed = Number(m.dispensed_in_period) || 0;
       const dispensedTx = Number(m.dispensed_transactions) || 0;
+      const buyPrice = Number(m.buy_price) || 0;
+      const sellPrice = Number(m.sell_price) || 0;
+      const stockBuyValue = sellable * buyPrice;
+      const stockSellValue = sellable * sellPrice;
+      const dispensedBuyValue = dispensed * buyPrice;
+      const dispensedSellValue = dispensed * sellPrice;
 
       totalSellableUnits += sellable;
       expiredStockUnits += expired;
       dispensedUnitsTotal += dispensed;
       dispensedEventsCount += dispensedTx;
+      totalInventoryBuyValue += stockBuyValue;
+      totalInventorySellValue += stockSellValue;
+      estimatedDispensedBuyValue += dispensedBuyValue;
+      estimatedDispensedSellValue += dispensedSellValue;
+      if (buyPrice === 0 || sellPrice === 0) unpricedMedicineCount++;
 
       const stockStatus = classifyStockStatus(sellable, minAlert);
       if (stockStatus === 'Habis') outOfStockCount++;
@@ -258,6 +276,12 @@ function getLogisticsReport(req, res) {
 
       return {
         ...m,
+        buy_price: buyPrice,
+        sell_price: sellPrice,
+        stock_buy_value: stockBuyValue,
+        stock_sell_value: stockSellValue,
+        dispensed_buy_value: dispensedBuyValue,
+        dispensed_sell_value: dispensedSellValue,
         min_stock_alert: minAlert,
         sellable_stock: sellable,
         expired_stock: expired,
@@ -389,7 +413,13 @@ function getLogisticsReport(req, res) {
           receivedBatchCount: totalReceivedBatches,
           receivedUnitsTotal: receivedSummary?.total_received_units || 0,
           dispensedUnitsTotal,
-          dispensedEventsCount
+          dispensedEventsCount,
+          totalInventoryBuyValue,
+          totalInventorySellValue,
+          totalInventoryMargin: totalInventorySellValue - totalInventoryBuyValue,
+          estimatedDispensedBuyValue,
+          estimatedDispensedSellValue,
+          unpricedMedicineCount
         },
         reorderList,
         receivedBatches,

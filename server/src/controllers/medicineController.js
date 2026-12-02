@@ -9,6 +9,21 @@ const {
 } = require('../utils/clinicHelpers');
 
 const ALLOWED_CATEGORIES = ['padat', 'cair', 'salep', 'injeksi'];
+const MAX_UNIT_PRICE_IDR = 1_000_000_000;
+
+function parsePriceField(rawValue, label, fallback = 0) {
+  if (rawValue === undefined || rawValue === null || rawValue === '') {
+    return { ok: true, value: fallback };
+  }
+  const num = Number(rawValue);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0 || num > MAX_UNIT_PRICE_IDR) {
+    return {
+      ok: false,
+      message: `${label} harus berupa bilangan bulat Rupiah antara 0 hingga Rp 1.000.000.000.`
+    };
+  }
+  return { ok: true, value: num };
+}
 
 // Precompiled statements compiled ONCE at module load
 const stmtUnitsByMed = db.prepare(`
@@ -61,9 +76,17 @@ function insertExtraUnits(medId, baseUnit, units) {
   }
 }
 
+function getMedicinePriceColumns(role, alias = '') {
+  const prefix = alias ? `${alias}.` : '';
+  if (role === 'admin') return `${prefix}buy_price, ${prefix}sell_price,`;
+  if (role === 'apoteker') return `${prefix}sell_price,`;
+  return '';
+}
+
 function getMedicines(req, res) {
   try {
     const { category, search, status } = req.query;
+    const priceColumns = getMedicinePriceColumns(req.user?.role, 'v');
     let query = `
       SELECT
         v.medicine_id AS id,
@@ -76,6 +99,7 @@ function getMedicines(req, res) {
         v.contraindications,
         v.bpom_nie,
         v.barcode,
+        ${priceColumns}
         v.sellable_stock AS total_stock,
         v.sellable_stock,
         v.expired_stock,
@@ -150,9 +174,11 @@ function getMedicines(req, res) {
 function getMedicineById(req, res) {
   try {
     const { id } = req.params;
+    const priceColumns = getMedicinePriceColumns(req.user?.role);
     const medicine = db.prepare(`
       SELECT medicine_id AS id, code, name, category, base_unit, min_stock_alert,
              rack_location, contraindications, bpom_nie, barcode,
+             ${priceColumns}
              sellable_stock AS total_stock, sellable_stock, expired_stock, physical_stock
       FROM v_medicine_sellable_stock
       WHERE medicine_id = ?
@@ -181,11 +207,30 @@ function getMedicineById(req, res) {
 
 function createMedicine(req, res) {
   try {
-    const { code, name, category, base_unit, min_stock_alert, rack_location, contraindications, bpom_nie, barcode, units } = req.body;
+    const {
+      code,
+      name,
+      category,
+      base_unit,
+      min_stock_alert,
+      rack_location,
+      contraindications,
+      bpom_nie,
+      barcode,
+      buy_price,
+      sell_price,
+      units
+    } = req.body;
 
     if (!code || !name || !base_unit || !code.trim() || !name.trim() || !base_unit.trim()) {
       return res.status(400).json({ success: false, message: 'Kode, nama, dan satuan dasar (base unit) wajib diisi' });
     }
+
+    const parsedBuy = parsePriceField(buy_price, 'Harga beli', 0);
+    if (!parsedBuy.ok) return res.status(400).json({ success: false, message: parsedBuy.message });
+
+    const parsedSell = parsePriceField(sell_price, 'Harga jual', 0);
+    if (!parsedSell.ok) return res.status(400).json({ success: false, message: parsedSell.message });
 
     const trimmedCode = code.trim().toUpperCase();
     const trimmedName = name.trim();
@@ -208,8 +253,8 @@ function createMedicine(req, res) {
 
     const insertTx = db.transaction(() => {
       const info = db.prepare(`
-        INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode)
-        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+        INSERT INTO medicines (code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode, buy_price, sell_price)
+        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         trimmedCode,
         trimmedName,
@@ -219,7 +264,9 @@ function createMedicine(req, res) {
         (typeof rack_location === 'string' && rack_location.trim()) || CLINIC.defaultRack,
         typeof contraindications === 'string' && contraindications.trim() ? contraindications.trim() : null,
         typeof bpom_nie === 'string' && bpom_nie.trim() ? bpom_nie.trim() : null,
-        typeof barcode === 'string' && barcode.trim() ? barcode.trim() : null
+        typeof barcode === 'string' && barcode.trim() ? barcode.trim() : null,
+        parsedBuy.value,
+        parsedSell.value
       );
 
       const medId = info.lastInsertRowid;
@@ -264,9 +311,22 @@ function getKpiStats(req, res) {
 function updateMedicine(req, res) {
   try {
     const { id } = req.params;
-    const { name, category, min_stock_alert, rack_location, contraindications, bpom_nie, barcode, units } = req.body;
+    const {
+      name,
+      category,
+      min_stock_alert,
+      rack_location,
+      contraindications,
+      bpom_nie,
+      barcode,
+      buy_price,
+      sell_price,
+      units
+    } = req.body;
 
-    const existing = db.prepare('SELECT id, category, base_unit, min_stock_alert, contraindications, bpom_nie, barcode FROM medicines WHERE id = ?').get(id);
+    const existing = db.prepare(
+      'SELECT id, category, base_unit, min_stock_alert, contraindications, bpom_nie, barcode, buy_price, sell_price FROM medicines WHERE id = ?'
+    ).get(id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Data obat tidak ditemukan.' });
     }
@@ -278,6 +338,12 @@ function updateMedicine(req, res) {
         message: `Kategori sediaan tidak valid ('${category}'). Pilih salah satu dari: ${ALLOWED_CATEGORIES.join(', ')}`
       });
     }
+
+    const parsedBuy = parsePriceField(buy_price, 'Harga beli', existing.buy_price ?? 0);
+    if (!parsedBuy.ok) return res.status(400).json({ success: false, message: parsedBuy.message });
+
+    const parsedSell = parsePriceField(sell_price, 'Harga jual', existing.sell_price ?? 0);
+    if (!parsedSell.ok) return res.status(400).json({ success: false, message: parsedSell.message });
 
     const trimmedName = typeof name === 'string' && name.trim() ? name.trim() : null;
     const trimmedRack = typeof rack_location === 'string' && rack_location.trim() ? rack_location.trim() : null;
@@ -295,7 +361,9 @@ function updateMedicine(req, res) {
           rack_location = COALESCE(?, rack_location),
           contraindications = ?,
           bpom_nie = ?,
-          barcode = ?
+          barcode = ?,
+          buy_price = ?,
+          sell_price = ?
         WHERE id = ?
       `).run(
         trimmedName,
@@ -305,6 +373,8 @@ function updateMedicine(req, res) {
         contraindications !== undefined ? (typeof contraindications === 'string' && contraindications.trim() ? contraindications.trim() : null) : existing.contraindications,
         bpom_nie !== undefined ? (typeof bpom_nie === 'string' && bpom_nie.trim() ? bpom_nie.trim() : null) : existing.bpom_nie,
         barcode !== undefined ? (typeof barcode === 'string' && barcode.trim() ? barcode.trim() : null) : existing.barcode,
+        parsedBuy.value,
+        parsedSell.value,
         id
       );
 
@@ -316,7 +386,14 @@ function updateMedicine(req, res) {
 
     updateTx.immediate();
 
-    const updated = db.prepare('SELECT id, code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode FROM medicines WHERE id = ?').get(id);
+    const io = req.app.get('io');
+    if (io && typeof io.emit === 'function') {
+      io.emit('stock:updated');
+    }
+
+    const updated = db.prepare(
+      'SELECT id, code, name, category, base_unit, total_stock, min_stock_alert, rack_location, contraindications, bpom_nie, barcode, buy_price, sell_price FROM medicines WHERE id = ?'
+    ).get(id);
     res.json({ success: true, message: 'Data master obat berhasil diperbarui.', data: updated });
   } catch (error) {
     console.error('updateMedicine error:', error);

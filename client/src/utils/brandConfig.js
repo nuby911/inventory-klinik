@@ -56,6 +56,18 @@ export function formatPharmacistDisplay(pharmacistName) {
   return `Apoteker: ${name}`;
 }
 
+const IDR_FORMATTER = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0
+});
+
+export function formatRupiah(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '-';
+  return IDR_FORMATTER.format(Math.round(num)).replace(/\u00a0/g, ' ');
+}
+
 export function getInitials(name, fallback = 'KM') {
   if (!name) return fallback;
   const parts = String(name)

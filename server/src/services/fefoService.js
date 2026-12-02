@@ -43,6 +43,14 @@ const stmtInsertItemBatch = db.prepare(`
   (prescription_item_id, batch_id, batch_number, expired_date, dispensed_qty, pharmacist_id, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?)
 `);
+const stmtLockItemSellPrices = db.prepare(`
+  UPDATE prescription_items
+  SET unit_sell_price = COALESCE(
+    (SELECT sell_price FROM medicines WHERE id = prescription_items.medicine_id),
+    0
+  )
+  WHERE prescription_id = ? AND unit_sell_price IS NULL
+`);
 const stmtUpdateRxStatus = db.prepare(`
   UPDATE prescriptions SET status = 'completed'
   WHERE id = ? AND status IN ('pending', 'preparing')
@@ -224,6 +232,8 @@ function dispensePrescriptionFEFO(prescriptionId, pharmacistUserId = null) {
         throw new Error(`Gagal memotong stok master obat ${need.name}: stok master tidak mencukupi.`);
       }
     }
+
+    stmtLockItemSellPrices.run(prescriptionId);
 
     if (stmtUpdateRxStatus.run(prescriptionId).changes === 0) {
       throw new Error('Resep ini sudah selesai diproses oleh apoteker lain atau telah dibatalkan.');

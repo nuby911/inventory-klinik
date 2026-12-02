@@ -125,9 +125,6 @@ export default function LoginPage() {
             <h1 className="text-2xl sm:text-[26px] font-extrabold text-[#0f3d6b] tracking-tight leading-tight">
               Masuk ke Sistem Klinik
             </h1>
-            <p className="text-sm text-slate-600 mt-1">
-              Masukkan alamat email dan kata sandi akun Anda.
-            </p>
           </div>
 
           {/* Error Notification (Full text, never truncated) */}
@@ -223,7 +220,6 @@ export default function LoginPage() {
         onClose={() => setForgotModalOpen(false)}
         titleId="forgot-password-title"
         title="Bantuan Akses Akun"
-        subtitle={`Sistem Informasi ${BRAND.name}`}
         maxWidth="max-w-sm"
         icon={
           <div className="w-9 h-9 rounded-lg bg-[#e8f2fc] text-[#155ea3] flex items-center justify-center">

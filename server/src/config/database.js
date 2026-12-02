@@ -21,7 +21,7 @@ db.pragma('busy_timeout = 5000');
 db.pragma('cache_size = -32000');
 db.pragma('temp_store = MEMORY');
 
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 5;
 
 function initSchema() {
   db.exec(`
@@ -67,6 +67,9 @@ function initSchema() {
         contraindications TEXT,
         bpom_nie TEXT,
         barcode TEXT,
+        -- ponytail: current buy/sell price per base_unit on medicines; add price_history table only when accounting/billing requires it
+        buy_price INTEGER NOT NULL DEFAULT 0 CHECK (buy_price >= 0),
+        sell_price INTEGER NOT NULL DEFAULT 0 CHECK (sell_price >= 0),
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 
@@ -118,7 +121,8 @@ function initSchema() {
         dosage_instruction TEXT NOT NULL,
         is_racikan BOOLEAN DEFAULT 0,
         racikan_name TEXT,
-        notes TEXT
+        notes TEXT,
+        unit_sell_price INTEGER DEFAULT NULL CHECK (unit_sell_price IS NULL OR unit_sell_price >= 0)
     );
 
     -- 8. Table Prescription Item Batches (BPOM Drug Recall & Batch Traceability)
@@ -132,36 +136,23 @@ function initSchema() {
         pharmacist_id INTEGER REFERENCES users(id),
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
-
-    -- Database View: v_medicine_sellable_stock (uses sargable ISO YYYY-MM-DD comparison against WIB date)
-    CREATE VIEW IF NOT EXISTS v_medicine_sellable_stock AS
-    SELECT
-        m.id AS medicine_id,
-        m.code,
-        m.name,
-        m.category,
-        m.base_unit,
-        m.min_stock_alert,
-        m.rack_location,
-        m.contraindications,
-        m.bpom_nie,
-        m.barcode,
-        COALESCE(SUM(CASE WHEN b.expired_date >= date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS sellable_stock,
-        COALESCE(SUM(CASE WHEN b.expired_date < date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS expired_stock,
-        COALESCE(SUM(b.stock_qty), 0) AS physical_stock
-    FROM medicines m
-    LEFT JOIN medicine_batches b ON m.id = b.medicine_id
-    GROUP BY m.id;
   `);
 
+  const hasCol = (table, col) =>
+    db.pragma(`table_info(${table})`).some((c) => c.name === col);
+
   const currentVersion = db.pragma('user_version', { simple: true });
-  if (currentVersion >= CURRENT_SCHEMA_VERSION) return;
+  if (
+    currentVersion >= CURRENT_SCHEMA_VERSION &&
+    hasCol('medicines', 'buy_price') &&
+    hasCol('medicines', 'sell_price') &&
+    hasCol('prescription_items', 'unit_sell_price')
+  ) {
+    return;
+  }
 
   // Versioned, atomic schema & index migration (runs once per DB version; fails fast on error)
   const runMigration = db.transaction(() => {
-    const hasCol = (table, col) =>
-      db.pragma(`table_info(${table})`).some((c) => c.name === col);
-
     if (!hasCol('users', 'is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1');
     if (!hasCol('users', 'phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
     if (!hasCol('users', 'sip_number')) db.exec('ALTER TABLE users ADD COLUMN sip_number TEXT');
@@ -174,8 +165,13 @@ function initSchema() {
 
     if (!hasCol('medicines', 'bpom_nie')) db.exec('ALTER TABLE medicines ADD COLUMN bpom_nie TEXT');
     if (!hasCol('medicines', 'barcode')) db.exec('ALTER TABLE medicines ADD COLUMN barcode TEXT');
+    if (!hasCol('medicines', 'buy_price')) db.exec('ALTER TABLE medicines ADD COLUMN buy_price INTEGER NOT NULL DEFAULT 0 CHECK (buy_price >= 0)');
+    if (!hasCol('medicines', 'sell_price')) db.exec('ALTER TABLE medicines ADD COLUMN sell_price INTEGER NOT NULL DEFAULT 0 CHECK (sell_price >= 0)');
+    if (!hasCol('prescription_items', 'unit_sell_price')) {
+      db.exec('ALTER TABLE prescription_items ADD COLUMN unit_sell_price INTEGER DEFAULT NULL CHECK (unit_sell_price IS NULL OR unit_sell_price >= 0)');
+    }
 
-    // Recreate view so existing databases pick up the sargable expired_date comparison
+    // Recreate view so existing databases pick up buy_price, sell_price, and sargable expired_date comparison
     db.exec(`
       DROP VIEW IF EXISTS v_medicine_sellable_stock;
       CREATE VIEW v_medicine_sellable_stock AS
@@ -190,6 +186,8 @@ function initSchema() {
           m.contraindications,
           m.bpom_nie,
           m.barcode,
+          m.buy_price,
+          m.sell_price,
           COALESCE(SUM(CASE WHEN b.expired_date >= date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS sellable_stock,
           COALESCE(SUM(CASE WHEN b.expired_date < date('now', '+7 hours') THEN b.stock_qty ELSE 0 END), 0) AS expired_stock,
           COALESCE(SUM(b.stock_qty), 0) AS physical_stock

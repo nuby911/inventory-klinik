@@ -133,10 +133,10 @@ describe('fefoService (Unit Tests)', () => {
     });
 
     it('should prioritize earlier expiration date even when created later with a higher id', () => {
-      // Insert a batch with higher ID (id=10) but earlier expiry than batch 1 ('2026-12-01' vs '2027-01-15')
+      // Insert a batch with higher ID (id=10) but earlier expiry than batch 1 ('2026-12-31' vs '2027-01-15')
       db.prepare(`
         INSERT INTO medicine_batches (id, medicine_id, batch_number, expired_date, stock_qty, rack_location, distributor)
-        VALUES (10, 1, 'BATCH-EARLY-001', '2026-12-01', 10, 'Rak A-01', 'Test Dist')
+        VALUES (10, 1, 'BATCH-EARLY-001', '2026-12-31', 10, 'Rak A-01', 'Test Dist')
       `).run();
 
       const preview = previewFEFOAllocation(1, 5);

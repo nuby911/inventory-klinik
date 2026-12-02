@@ -1,6 +1,11 @@
 import React from 'react';
 import { formatDateID, formatDateTimeWIB } from '../../utils/dateUtils';
-import { BRAND, formatRackLabel, formatPharmacistDisplay } from '../../utils/brandConfig';
+import {
+  BRAND,
+  formatRackLabel,
+  formatPharmacistDisplay,
+  formatRupiah
+} from '../../utils/brandConfig';
 import OfficialPrintLayout, { PrintSignatureColumn } from './OfficialPrintLayout';
 
 function OfficialLogisticsPrintSheet({
@@ -160,6 +165,42 @@ function OfficialLogisticsPrintSheet({
             </tr>
           </tbody>
         </table>
+
+        <table className="w-full border-collapse border border-neutral-800 text-[8.5pt] mt-2.5">
+          <thead>
+            <tr className="bg-neutral-100 text-black font-bold text-center">
+              <th className="border border-neutral-500 px-2 py-1.5">Nilai Modal Stok Aktif</th>
+              <th className="border border-neutral-500 px-2 py-1.5">Estimasi Nilai Jual Stok</th>
+              <th className="border border-neutral-500 px-2 py-1.5">Potensi Margin Aset</th>
+              <th className="border border-neutral-500 px-2 py-1.5">Estimasi Keluar Periode</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="text-center">
+              <td className="border border-neutral-400 px-2 py-1.5 font-extrabold tabular-nums">
+                {formatRupiah(metrics.totalInventoryBuyValue || 0)}
+              </td>
+              <td className="border border-neutral-400 px-2 py-1.5 font-extrabold tabular-nums">
+                {formatRupiah(metrics.totalInventorySellValue || 0)}
+              </td>
+              <td className="border border-neutral-400 px-2 py-1.5 font-extrabold tabular-nums">
+                {(metrics.totalInventoryMargin || 0) >= 0 ? '+' : ''}
+                {formatRupiah(metrics.totalInventoryMargin || 0)}
+              </td>
+              <td className="border border-neutral-400 px-2 py-1.5 tabular-nums">
+                <div className="font-bold">{formatRupiah(metrics.estimatedDispensedSellValue || 0)}</div>
+                <div className="text-[7pt] text-neutral-600">
+                  Modal: {formatRupiah(metrics.estimatedDispensedBuyValue || 0)}
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        {(metrics.unpricedMedicineCount || 0) > 0 && (
+          <div className="text-[7.5pt] text-neutral-600 mt-1 italic">
+            Catatan: {metrics.unpricedMedicineCount} sediaan belum memiliki harga beli/jual lengkap.
+          </div>
+        )}
       </section>
 
       {/* BAGIAN II: DAFTAR OBAT PERLU PENGADAAN (REORDER) */}
@@ -350,12 +391,13 @@ function OfficialLogisticsPrintSheet({
             <thead>
               <tr className="bg-neutral-100 text-black font-bold">
                 <th className="border border-neutral-500 px-1.5 py-1.5 text-center w-[4%]">No</th>
-                <th className="border border-neutral-500 px-2 py-1.5 text-left w-[14%]">Kode</th>
+                <th className="border border-neutral-500 px-2 py-1.5 text-left w-[12%]">Kode</th>
                 <th className="border border-neutral-500 px-2 py-1.5 text-left">Nama Sediaan Obat</th>
-                <th className="border border-neutral-500 px-2 py-1.5 text-left w-[11%]">Rak</th>
-                <th className="border border-neutral-500 px-2 py-1.5 text-right w-[13%]">Keluar Periode</th>
-                <th className="border border-neutral-500 px-2 py-1.5 text-right w-[22%]">Stok Layak Jual</th>
-                <th className="border border-neutral-500 px-1.5 py-1.5 text-center w-[9%]">Status</th>
+                <th className="border border-neutral-500 px-2 py-1.5 text-left w-[10%]">Rak</th>
+                <th className="border border-neutral-500 px-2 py-1.5 text-right w-[11%]">Keluar</th>
+                <th className="border border-neutral-500 px-2 py-1.5 text-right w-[16%]">Stok Layak Jual</th>
+                <th className="border border-neutral-500 px-2 py-1.5 text-right w-[15%]">Nilai Modal</th>
+                <th className="border border-neutral-500 px-1.5 py-1.5 text-center w-[8%]">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -382,6 +424,20 @@ function OfficialLogisticsPrintSheet({
                     </div>
                     <div className="text-[7pt] text-neutral-600">{m.breakdownText}</div>
                   </td>
+                  <td className="border border-neutral-400 px-2 py-1 text-right tabular-nums whitespace-nowrap">
+                    {m.buy_price > 0 || m.sell_price > 0 ? (
+                      <>
+                        <div className="font-semibold text-black">
+                          {formatRupiah(m.stock_buy_value || 0)}
+                        </div>
+                        <div className="text-[6.8pt] text-neutral-600">
+                          {formatRupiah(m.buy_price || 0)} / {formatRupiah(m.sell_price || 0)}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-[7pt] text-neutral-500">—</span>
+                    )}
+                  </td>
                   <td className="border border-neutral-400 px-1.5 py-1 text-center font-semibold">
                     {m.stockStatus}
                   </td>
@@ -395,7 +451,10 @@ function OfficialLogisticsPrintSheet({
                   {totalDispensedQty.toLocaleString('id-ID')} unit
                 </td>
                 <td className="border border-neutral-500 px-2 py-1.5 text-right tabular-nums">
-                  {(metrics.totalSellableUnits || 0).toLocaleString('id-ID')} unit layak jual
+                  {(metrics.totalSellableUnits || 0).toLocaleString('id-ID')} unit
+                </td>
+                <td className="border border-neutral-500 px-2 py-1.5 text-right tabular-nums">
+                  {formatRupiah(metrics.totalInventoryBuyValue || 0)}
                 </td>
                 <td className="border border-neutral-500 px-1.5 py-1.5 text-center">—</td>
               </tr>
